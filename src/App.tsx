@@ -1,0 +1,139 @@
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AppProvider } from './state/AppStore';
+import { ToastHost } from './components/ui/ToastHost';
+import { RequireAuth } from './components/guards/RequireAuth';
+import { RequirePermission } from './components/guards/RequirePermission';
+import { AppShell } from './components/layout/AppShell';
+import { LoginPage } from './features/auth/LoginPage';
+import { DashboardPage } from './features/dashboard/DashboardPage';
+import { VehiclesPage } from './features/vehicles/VehiclesPage';
+import { VehicleDetailPage } from './features/vehicles/VehicleDetailPage';
+import { InspectionsPage } from './features/inspections/InspectionsPage';
+import { InspectionNewPage } from './features/inspections/InspectionNewPage';
+import { PlateSearchPage } from './features/plate-search/PlateSearchPage';
+import { SchedulePage } from './features/schedule/SchedulePage';
+import { ReportsPage } from './features/reports/ReportsPage';
+import { UsersPage } from './features/admin/UsersPage';
+import { RolesPage } from './features/admin/RolesPage';
+import { ActivityLogsPage } from './features/admin/ActivityLogsPage';
+import { SettingsPage } from './features/admin/SettingsPage';
+
+export default function App() {
+  return (
+    <HashRouter>
+      <AppProvider>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+
+          <Route
+            element={
+              <RequireAuth>
+                <AppShell />
+              </RequireAuth>
+            }
+          >
+            <Route
+              index
+              element={
+                <RequirePermission permission="dashboard.view">
+                  <DashboardPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="vehicles"
+              element={
+                <RequirePermission permission="vehicles.view">
+                  <VehiclesPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="vehicles/:id"
+              element={
+                <RequirePermission permission="vehicles.view">
+                  <VehicleDetailPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="inspections"
+              element={
+                <RequirePermission permission="inspections.view">
+                  <InspectionsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="inspections/new"
+              element={
+                <RequirePermission permission="inspections.create">
+                  <InspectionNewPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="plate-search"
+              element={
+                <RequirePermission permission="plate.view">
+                  <PlateSearchPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="schedule"
+              element={
+                <RequirePermission permission="schedule.view">
+                  <SchedulePage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="reports"
+              element={
+                <RequirePermission permission="reports.view">
+                  <ReportsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="admin/users"
+              element={
+                <RequirePermission permission="admin.users">
+                  <UsersPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="admin/roles"
+              element={
+                <RequirePermission permission="admin.roles">
+                  <RolesPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="admin/logs"
+              element={
+                <RequirePermission permission="admin.logs">
+                  <ActivityLogsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="admin/settings"
+              element={
+                <RequirePermission permission="admin.settings">
+                  <SettingsPage />
+                </RequirePermission>
+              }
+            />
+          </Route>
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+        <ToastHost />
+      </AppProvider>
+    </HashRouter>
+  );
+}

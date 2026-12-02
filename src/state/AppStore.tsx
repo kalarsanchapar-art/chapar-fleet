@@ -1,0 +1,672 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import type {
+  ActivityAction,
+  ActivityLog,
+  AppSettings,
+  Database,
+  EquipmentStatus,
+  Inspection,
+  Permission,
+  Plate,
+  RoleId,
+  RolePermissions,
+  Session,
+  Shift,
+  User,
+  Vehicle,
+} from '../types';
+import { createSeedDatabase } from '../data/seed';
+import { clearSession, loadDatabase, loadSession, saveDatabase, saveSession } from '../lib/storage';
+import { applyTheme, brandTitle, resolveSettings } from '../lib/settings';
+import { setReportBrand } from '../lib/export';
+import { createId } from '../lib/ids';
+import { effectivePermissions, roleLabel } from '../lib/permissions';
+import { dateKeyOfIso, todayKey } from '../lib/dates';
+import { formatPlate, plateSearchKey } from '../lib/plates';
+import {
+  equipmentDefects,
+  inspectionEligibility,
+  vehicleSummary,
+  type InspectionEligibility,
+  type VehicleSummary,
+} from '../lib/schedule';
+
+/* ─────────────────────────────────────────────────────────────
+   Input shapes
+   ───────────────────────────────────────────────────────────── */
+
+export interface NewVehicleInput {
+  plate: Plate;
+  driverName: string;
+  ownerName: string;
+  cameraAsset: string;
+  gpsAsset: string;
+  active: boolean;
+  notes: string;
+}
+
+export interface NewInspectionInput {
+  vehicleId: string;
+  camera: EquipmentStatus;
+  gps: EquipmentStatus;
+  fireExtinguisher: EquipmentStatus;
+  lights: EquipmentStatus;
+  shift: Shift;
+  recordingStart: string;
+  recordingEnd: string;
+  inspectedAt: string;
+  reason: string;
+  notes: string;
+}
+
+export interface NewUserInput {
+  fullName: string;
+  username: string;
+  password: string;
+  roleId: RoleId;
+  phone: string;
+  active: boolean;
+}
+
+export interface MutationResult {
+  ok: boolean;
+  message?: string;
+}
+
+export interface InspectionResult extends MutationResult {
+  inspection?: Inspection;
+}
+
+export interface VehicleResult extends MutationResult {
+  vehicle?: Vehicle;
+}
+
+export interface ToastMessage {
+  id: number;
+  text: string;
+  tone: 'ok' | 'danger' | 'warn' | 'info';
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Context
+   ───────────────────────────────────────────────────────────── */
+
+interface AppContextValue {
+  vehicles: Vehicle[];
+  inspections: Inspection[];
+  users: User[];
+  logs: ActivityLog[];
+  rolePermissions: RolePermissions;
+  currentUser: User | null;
+  permissions: Permission[];
+  can: (permission: Permission) => boolean;
+  today: string;
+  settings: AppSettings;
+  updateSettings: (patch: Partial<AppSettings>) => MutationResult;
+  login: (username: string, password: string) => MutationResult;
+  logout: () => void;
+  addVehicle: (input: NewVehicleInput) => VehicleResult;
+  updateVehicle: (id: string, input: NewVehicleInput) => MutationResult;
+  addInspection: (input: NewInspectionInput) => InspectionResult;
+  addUser: (input: NewUserInput) => MutationResult;
+  updateUser: (id: string, input: NewUserInput) => MutationResult;
+  toggleUserActive: (id: string) => MutationResult;
+  setRolePermission: (roleId: RoleId, permission: Permission, enabled: boolean) => void;
+  logExport: (description: string) => void;
+  notify: (text: string, tone?: ToastMessage['tone']) => void;
+  toast: ToastMessage | null;
+  summaryFor: (vehicleId: string) => VehicleSummary;
+  eligibilityFor: (vehicleId: string, inspectedAt?: string) => InspectionEligibility;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+function makeLog(
+  user: { id: string; fullName: string },
+  action: ActivityAction,
+  description: string,
+  entityType: ActivityLog['entityType'],
+  entityId: string,
+  at = new Date().toISOString(),
+): ActivityLog {
+  return {
+    id: createId('log'),
+    at,
+    userId: user.id,
+    userName: user.fullName,
+    action,
+    description,
+    entityType,
+    entityId,
+  };
+}
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [db, setDb] = useState<Database>(() => loadDatabase(createSeedDatabase));
+  const [session, setSession] = useState<Session | null>(() => loadSession());
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [today] = useState<string>(() => todayKey());
+
+  useEffect(() => {
+    saveDatabase(db);
+  }, [db]);
+
+  useEffect(() => {
+    if (session) saveSession(session);
+    else clearSession();
+  }, [session]);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = window.setTimeout(() => setToast(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const settings = useMemo(() => resolveSettings(db.settings), [db.settings]);
+
+  useEffect(() => {
+    applyTheme(settings);
+    document.title = `${settings.companyName} | ${settings.systemName}`;
+    setReportBrand({
+      name: brandTitle(settings),
+      logo: settings.logoDataUrl || settings.logoLetter || 'چ',
+    });
+  }, [settings]);
+
+  const currentUser = useMemo(() => {
+    if (!session) return null;
+    const found = db.users.find((u) => u.id === session.userId);
+    return found && found.active ? found : null;
+  }, [session, db.users]);
+
+  const permissions = useMemo<Permission[]>(
+    () => (currentUser ? effectivePermissions(currentUser.roleId, db.permissions) : []),
+    [currentUser, db.permissions],
+  );
+
+  const can = useCallback(
+    (permission: Permission) => permissions.includes(permission),
+    [permissions],
+  );
+
+  const notify = useCallback((text: string, tone: ToastMessage['tone'] = 'info') => {
+    setToast({ id: Date.now(), text, tone });
+  }, []);
+
+  const updateSettings = useCallback(
+    (patch: Partial<AppSettings>): MutationResult => {
+      if (!currentUser) return { ok: false, message: 'ابتدا وارد سامانه شوید.' };
+      if (!can('admin.settings')) {
+        return { ok: false, message: 'شما مجوز تغییر تنظیمات سامانه را ندارید.' };
+      }
+      setDb((prev) => ({
+        ...prev,
+        settings: resolveSettings({ ...prev.settings, ...patch }),
+        logs: [
+          makeLog(
+            currentUser,
+            'settings.update',
+            'به‌روزرسانی تنظیمات ظاهری و هویت سازمانی سامانه',
+            'settings',
+            'app-settings',
+          ),
+          ...prev.logs,
+        ],
+      }));
+      return { ok: true };
+    },
+    [currentUser, can],
+  );
+
+  const login = useCallback(
+    (username: string, password: string): MutationResult => {
+      const cleanUsername = username.trim().toLowerCase();
+      const user = db.users.find((u) => u.username.toLowerCase() === cleanUsername);
+      if (!user || user.password !== password) {
+        return { ok: false, message: 'نام کاربری یا گذرواژه نادرست است.' };
+      }
+      if (!user.active) {
+        return { ok: false, message: 'حساب کاربری شما غیرفعال است؛ با مدیر سامانه تماس بگیرید.' };
+      }
+      const at = new Date().toISOString();
+      setSession({ userId: user.id, at });
+      setDb((prev) => ({
+        ...prev,
+        users: prev.users.map((u) => (u.id === user.id ? { ...u, lastLoginAt: at } : u)),
+        logs: [
+          makeLog(user, 'auth.login', `ورود به سامانه با نقش ${roleLabel(user.roleId)}`, 'session', user.id, at),
+          ...prev.logs,
+        ],
+      }));
+      return { ok: true };
+    },
+    [db.users],
+  );
+
+  const logout = useCallback(() => {
+    if (currentUser) {
+      setDb((prev) => ({
+        ...prev,
+        logs: [
+          makeLog(currentUser, 'auth.logout', 'خروج از سامانه', 'session', currentUser.id),
+          ...prev.logs,
+        ],
+      }));
+    }
+    setSession(null);
+  }, [currentUser]);
+
+  const addVehicle = useCallback(
+    (input: NewVehicleInput): VehicleResult => {
+      if (!currentUser) return { ok: false, message: 'ابتدا وارد سامانه شوید.' };
+      if (!can('vehicles.manage')) return { ok: false, message: 'شما مجوز ثبت خودرو را ندارید.' };
+      if (!input.driverName.trim() || !input.ownerName.trim()) {
+        return { ok: false, message: 'نام راننده و نام مالک خودرو الزامی است.' };
+      }
+      if (!input.cameraAsset.trim() || !input.gpsAsset.trim()) {
+        return { ok: false, message: 'شماره اموال دوربین و ردیاب الزامی است.' };
+      }
+      const key = plateSearchKey(input.plate);
+      if (db.vehicles.some((v) => plateSearchKey(v.plate) === key)) {
+        return { ok: false, message: 'خودرویی با این پلاک در سامانه ثبت شده است.' };
+      }
+
+      const vehicle: Vehicle = {
+        id: createId('veh'),
+        plate: input.plate,
+        driverName: input.driverName.trim(),
+        ownerName: input.ownerName.trim(),
+        cameraAsset: input.cameraAsset.trim(),
+        gpsAsset: input.gpsAsset.trim(),
+        active: input.active,
+        notes: input.notes.trim(),
+        createdAt: new Date().toISOString(),
+        createdBy: currentUser.fullName,
+      };
+
+      setDb((prev) => ({
+        ...prev,
+        vehicles: [vehicle, ...prev.vehicles],
+        logs: [
+          makeLog(
+            currentUser,
+            'vehicle.create',
+            `ثبت خودرو جدید به نام راننده ${vehicle.driverName} (${vehicle.cameraAsset} / ${vehicle.gpsAsset})`,
+            'vehicle',
+            vehicle.id,
+          ),
+          ...prev.logs,
+        ],
+      }));
+
+      return { ok: true, vehicle };
+    },
+    [currentUser, can, db.vehicles],
+  );
+
+  const updateVehicle = useCallback(
+    (id: string, input: NewVehicleInput): MutationResult => {
+      if (!currentUser) return { ok: false, message: 'ابتدا وارد سامانه شوید.' };
+      if (!can('vehicles.manage')) return { ok: false, message: 'شما مجوز ویرایش خودرو را ندارید.' };
+      const existing = db.vehicles.find((v) => v.id === id);
+      if (!existing) return { ok: false, message: 'خودرو یافت نشد.' };
+
+      const key = plateSearchKey(input.plate);
+      if (db.vehicles.some((v) => v.id !== id && plateSearchKey(v.plate) === key)) {
+        return { ok: false, message: 'خودروی دیگری با این پلاک ثبت شده است.' };
+      }
+
+      setDb((prev) => ({
+        ...prev,
+        vehicles: prev.vehicles.map((vehicle) =>
+          vehicle.id === id
+            ? {
+                ...vehicle,
+                plate: input.plate,
+                driverName: input.driverName.trim(),
+                ownerName: input.ownerName.trim(),
+                cameraAsset: input.cameraAsset.trim(),
+                gpsAsset: input.gpsAsset.trim(),
+                active: input.active,
+                notes: input.notes.trim(),
+              }
+            : vehicle,
+        ),
+        logs: [
+          makeLog(
+            currentUser,
+            'vehicle.update',
+            `ویرایش اطلاعات خودرو ${input.driverName.trim()} و به‌روزرسانی شماره اموال تجهیزات`,
+            'vehicle',
+            id,
+          ),
+          ...prev.logs,
+        ],
+      }));
+
+      return { ok: true };
+    },
+    [currentUser, can, db.vehicles],
+  );
+
+  const addInspection = useCallback(
+    (input: NewInspectionInput): InspectionResult => {
+      if (!currentUser) return { ok: false, message: 'ابتدا وارد سامانه شوید.' };
+      if (!can('inspections.create')) {
+        return { ok: false, message: 'شما مجوز ثبت بازرسی را ندارید.' };
+      }
+
+      const vehicle = db.vehicles.find((v) => v.id === input.vehicleId);
+      if (!vehicle) return { ok: false, message: 'خودرو انتخاب نشده است.' };
+
+      if (!input.recordingStart || !input.recordingEnd) {
+        return { ok: false, message: 'تاریخ شروع و پایان ضبط دوربین الزامی است.' };
+      }
+      if (input.recordingStart > input.recordingEnd) {
+        return { ok: false, message: 'تاریخ شروع ضبط نمی‌تواند بعد از تاریخ پایان باشد.' };
+      }
+      if (!input.inspectedAt) {
+        return { ok: false, message: 'تاریخ و ساعت بازرسی الزامی است.' };
+      }
+      if (dateKeyOfIso(input.inspectedAt) > today) {
+        return { ok: false, message: 'تاریخ بازرسی نمی‌تواند در آینده باشد.' };
+      }
+
+      const eligibility = inspectionEligibility(vehicle.id, db.inspections, input.inspectedAt);
+      const reason = input.reason.trim();
+      if (eligibility.reasonRequired && !reason) {
+        return {
+          ok: false,
+          message:
+            eligibility.kind === 'duplicate'
+              ? 'برای این خودرو امروز بازرسی ثبت شده است؛ ثبت بازرسی دوباره فقط با ذکر دلیل الزامی است.'
+              : 'بازرسی پیش از موعد فرارسیده؛ ذکر دلیل الزامی است.',
+        };
+      }
+
+      const deficient = ([input.camera, input.gps, input.fireExtinguisher, input.lights] as EquipmentStatus[]).some(
+        (status) => status === 'faulty' || status === 'missing',
+      );
+
+      const inspection: Inspection = {
+        id: createId('ins'),
+        vehicleId: vehicle.id,
+        plateSnapshot: formatPlate(vehicle.plate),
+        driverSnapshot: vehicle.driverName,
+        camera: input.camera,
+        gps: input.gps,
+        fireExtinguisher: input.fireExtinguisher,
+        lights: input.lights,
+        shift: input.shift,
+        recordingStart: input.recordingStart,
+        recordingEnd: input.recordingEnd,
+        inspectedAt: input.inspectedAt,
+        inspectorId: currentUser.id,
+        inspectorName: currentUser.fullName,
+        type: eligibility.reasonRequired ? 'early' : 'regular',
+        reason,
+        notes: input.notes.trim(),
+        result: deficient ? 'failed' : 'passed',
+        createdAt: new Date().toISOString(),
+      };
+
+      const defectLabels = equipmentDefects(inspection).length;
+      setDb((prev) => ({
+        ...prev,
+        inspections: [inspection, ...prev.inspections],
+        logs: [
+          makeLog(
+            currentUser,
+            'inspection.create',
+            `ثبت بازرسی ${inspection.type === 'early' ? 'فوق‌العاده' : 'دوره‌ای'} برای ${vehicle.driverName} در شیفت ${
+              inspection.shift
+            }${defectLabels > 0 ? ` — ${defectLabels} مورد تجهیز معیوب` : ' — همه تجهیزات سالم'}`,
+            'inspection',
+            inspection.id,
+          ),
+          ...prev.logs,
+        ],
+      }));
+
+      return { ok: true, inspection };
+    },
+    [currentUser, can, db.vehicles, db.inspections, today],
+  );
+
+  const addUser = useCallback(
+    (input: NewUserInput): MutationResult => {
+      if (!currentUser) return { ok: false, message: 'ابتدا وارد سامانه شوید.' };
+      if (!can('admin.users')) return { ok: false, message: 'شما مجوز مدیریت کاربران را ندارید.' };
+      const username = input.username.trim().toLowerCase();
+      if (!input.fullName.trim() || !username || !input.password.trim()) {
+        return { ok: false, message: 'نام و نام خانوادگی، نام کاربری و گذرواژه الزامی است.' };
+      }
+      if (db.users.some((u) => u.username.toLowerCase() === username)) {
+        return { ok: false, message: 'این نام کاربری قبلاً ثبت شده است.' };
+      }
+      const user: User = {
+        id: createId('usr'),
+        username,
+        password: input.password,
+        fullName: input.fullName.trim(),
+        roleId: input.roleId,
+        phone: input.phone.trim(),
+        active: input.active,
+        createdAt: new Date().toISOString(),
+      };
+      setDb((prev) => ({
+        ...prev,
+        users: [...prev.users, user],
+        logs: [
+          makeLog(
+            currentUser,
+            'user.create',
+            `ایجاد حساب کاربری برای ${user.fullName} با نقش ${roleLabel(user.roleId)}`,
+            'user',
+            user.id,
+          ),
+          ...prev.logs,
+        ],
+      }));
+      return { ok: true };
+    },
+    [currentUser, can, db.users],
+  );
+
+  const updateUser = useCallback(
+    (id: string, input: NewUserInput): MutationResult => {
+      if (!currentUser) return { ok: false, message: 'ابتدا وارد سامانه شوید.' };
+      if (!can('admin.users')) return { ok: false, message: 'شما مجوز مدیریت کاربران را ندارید.' };
+      const target = db.users.find((u) => u.id === id);
+      if (!target) return { ok: false, message: 'کاربر یافت نشد.' };
+
+      const username = input.username.trim().toLowerCase();
+      if (db.users.some((u) => u.id !== id && u.username.toLowerCase() === username)) {
+        return { ok: false, message: 'این نام کاربری قبلاً ثبت شده است.' };
+      }
+      if (id === currentUser.id && (input.roleId !== currentUser.roleId || !input.active)) {
+        return { ok: false, message: 'نمی‌توانید نقش یا وضعیت حساب خودتان را تغییر دهید.' };
+      }
+
+      setDb((prev) => ({
+        ...prev,
+        users: prev.users.map((user) =>
+          user.id === id
+            ? {
+                ...user,
+                fullName: input.fullName.trim(),
+                username,
+                password: input.password.trim() ? input.password : user.password,
+                roleId: input.roleId,
+                phone: input.phone.trim(),
+                active: input.active,
+              }
+            : user,
+        ),
+        logs: [
+          makeLog(
+            currentUser,
+            'user.update',
+            `ویرایش حساب کاربری ${input.fullName.trim()} با نقش ${roleLabel(input.roleId)}`,
+            'user',
+            id,
+          ),
+          ...prev.logs,
+        ],
+      }));
+      return { ok: true };
+    },
+    [currentUser, can, db.users],
+  );
+
+  const toggleUserActive = useCallback(
+    (id: string): MutationResult => {
+      if (!currentUser) return { ok: false, message: 'ابتدا وارد سامانه شوید.' };
+      if (!can('admin.users')) return { ok: false, message: 'شما مجوز مدیریت کاربران را ندارید.' };
+      if (id === currentUser.id) return { ok: false, message: 'امکان غیرفعال کردن حساب خودتان وجود ندارد.' };
+      const target = db.users.find((u) => u.id === id);
+      if (!target) return { ok: false, message: 'کاربر یافت نشد.' };
+
+      setDb((prev) => ({
+        ...prev,
+        users: prev.users.map((user) =>
+          user.id === id ? { ...user, active: !user.active } : user,
+        ),
+        logs: [
+          makeLog(
+            currentUser,
+            'user.update',
+            `${target.active ? 'غیرفعال' : 'فعال'} کردن حساب کاربری ${target.fullName}`,
+            'user',
+            id,
+          ),
+          ...prev.logs,
+        ],
+      }));
+      return { ok: true };
+    },
+    [currentUser, can, db.users],
+  );
+
+  const setRolePermission = useCallback(
+    (roleId: RoleId, permission: Permission, enabled: boolean) => {
+      if (!currentUser || !can('admin.roles') || roleId === 'admin') return;
+      setDb((prev) => {
+        const current = prev.permissions[roleId] ?? [];
+        const next = enabled
+          ? [...current, permission]
+          : current.filter((item) => item !== permission);
+        return {
+          ...prev,
+          permissions: { ...prev.permissions, [roleId]: next },
+          logs: [
+            makeLog(
+              currentUser,
+              'role.update',
+              `${enabled ? 'افزودن' : 'حذف'} دسترسی برای نقش ${roleLabel(roleId)}`,
+              'role',
+              roleId,
+            ),
+            ...prev.logs,
+          ],
+        };
+      });
+    },
+    [currentUser, can],
+  );
+
+  const logExport = useCallback(
+    (description: string) => {
+      if (!currentUser) return;
+      setDb((prev) => ({
+        ...prev,
+        logs: [makeLog(currentUser, 'report.export', description, 'report', createId('rep')), ...prev.logs],
+      }));
+    },
+    [currentUser],
+  );
+
+  const summaryFor = useCallback(
+    (vehicleId: string) => vehicleSummary(vehicleId, db.inspections, today),
+    [db.inspections, today],
+  );
+
+  const eligibilityFor = useCallback(
+    (vehicleId: string, inspectedAt?: string) =>
+      inspectionEligibility(vehicleId, db.inspections, inspectedAt ?? new Date().toISOString()),
+    [db.inspections],
+  );
+
+  const value = useMemo<AppContextValue>(
+    () => ({
+      settings,
+      updateSettings,
+      vehicles: db.vehicles,
+      inspections: db.inspections,
+      users: db.users,
+      logs: db.logs,
+      rolePermissions: db.permissions,
+      currentUser,
+      permissions,
+      can,
+      today,
+      login,
+      logout,
+      addVehicle,
+      updateVehicle,
+      addInspection,
+      addUser,
+      updateUser,
+      toggleUserActive,
+      setRolePermission,
+      logExport,
+      notify,
+      toast,
+      summaryFor,
+      eligibilityFor,
+    }),
+    [
+      db.vehicles,
+      db.inspections,
+      db.users,
+      db.logs,
+      db.permissions,
+      currentUser,
+      permissions,
+      can,
+      today,
+      login,
+      logout,
+      addVehicle,
+      updateVehicle,
+      addInspection,
+      addUser,
+      updateUser,
+      toggleUserActive,
+      setRolePermission,
+      logExport,
+      notify,
+      toast,
+      summaryFor,
+      eligibilityFor,
+      settings,
+      updateSettings,
+    ],
+  );
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp(): AppContextValue {
+  const context = useContext(AppContext);
+  if (!context) throw new Error('useApp must be used inside <AppProvider>');
+  return context;
+}

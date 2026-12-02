@@ -1,0 +1,142 @@
+/* ─────────────────────────────────────────────────────────────
+   CHAPAR Fleet — Domain types
+   ───────────────────────────────────────────────────────────── */
+
+export type RoleId = 'admin' | 'manager' | 'inspector' | 'viewer';
+
+export type Permission =
+  | 'dashboard.view'
+  | 'vehicles.view'
+  | 'vehicles.manage'
+  | 'inspections.view'
+  | 'inspections.create'
+  | 'plate.view'
+  | 'schedule.view'
+  | 'reports.view'
+  | 'reports.export'
+  | 'admin.users'
+  | 'admin.roles'
+  | 'admin.logs'
+  | 'admin.settings';
+
+export type RolePermissions = Record<RoleId, Permission[]>;
+
+export interface User {
+  id: string;
+  username: string;
+  password: string; // demo only — a real deployment authenticates on the server
+  fullName: string;
+  roleId: RoleId;
+  phone: string;
+  active: boolean;
+  createdAt: string;
+  lastLoginAt?: string;
+}
+
+/** Iranian licence plate, stored as four discrete segments. */
+export interface Plate {
+  /** two digits, e.g. "12" */
+  left: string;
+  /** one Persian letter, e.g. "ب" */
+  letter: string;
+  /** three digits, e.g. "345" */
+  right: string;
+  /** two-digit Iran region code, e.g. "11" */
+  region: string;
+}
+
+export interface Vehicle {
+  id: string;
+  plate: Plate;
+  driverName: string;
+  ownerName: string;
+  cameraAsset: string;
+  gpsAsset: string;
+  active: boolean;
+  notes: string;
+  createdAt: string;
+  createdBy: string;
+}
+
+export type EquipmentStatus = 'ok' | 'faulty' | 'missing' | 'na';
+
+export type Shift = 'A' | 'B' | 'C';
+
+export type InspectionType = 'regular' | 'early';
+
+export type InspectionResult = 'passed' | 'failed';
+
+/** An inspection is append-only: records are never edited or deleted. */
+export interface Inspection {
+  id: string;
+  vehicleId: string;
+  /** snapshots, so history stays truthful even if the vehicle record changes */
+  plateSnapshot: string;
+  driverSnapshot: string;
+  camera: EquipmentStatus;
+  gps: EquipmentStatus;
+  fireExtinguisher: EquipmentStatus;
+  lights: EquipmentStatus;
+  shift: Shift;
+  recordingStart: string; // date key: YYYY-MM-DD
+  recordingEnd: string; // date key: YYYY-MM-DD
+  inspectedAt: string; // ISO datetime
+  inspectorId: string;
+  inspectorName: string;
+  type: InspectionType;
+  /** mandatory whenever the inspection is early or an extra same-day one */
+  reason: string;
+  notes: string;
+  result: InspectionResult;
+  createdAt: string;
+}
+
+export type ActivityAction =
+  | 'inspection.create'
+  | 'vehicle.create'
+  | 'vehicle.update'
+  | 'user.create'
+  | 'user.update'
+  | 'role.update'
+  | 'auth.login'
+  | 'auth.logout'
+  | 'report.export'
+  | 'settings.update';
+
+export interface ActivityLog {
+  id: string;
+  at: string; // ISO datetime
+  userId: string;
+  userName: string;
+  action: ActivityAction;
+  description: string;
+  entityType: 'inspection' | 'vehicle' | 'user' | 'role' | 'session' | 'report' | 'settings';
+  entityId: string;
+}
+
+export interface Database {
+  version: number;
+  settings: AppSettings;
+  vehicles: Vehicle[];
+  inspections: Inspection[];
+  users: User[];
+  logs: ActivityLog[];
+  permissions: RolePermissions;
+  seededAt: string;
+}
+
+export interface Session {
+  userId: string;
+  at: string;
+}
+
+/** هویت سازمانی و پوسته‌ای که مدیر سامانه می‌تواند شخصی‌سازی کند. */
+export interface AppSettings {
+  companyName: string;
+  systemName: string;
+  /** لوگوی بارگذاری‌شده به‌صورت data URL؛ در صورت خالی بودن، نشان متنی نمایش داده می‌شود. */
+  logoDataUrl: string;
+  logoLetter: string;
+  primaryColor: string;
+  accentColor: string;
+}
