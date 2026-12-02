@@ -14,7 +14,7 @@ function safeHex(value: string, fallback: string): string {
 }
 
 export function SettingsPage() {
-  const { settings, updateSettings, notify } = useApp();
+  const { settings, updateSettings, notify, serverMode } = useApp();
   const [form, setForm] = useState<AppSettings>(settings);
   const logoRef = useRef<HTMLInputElement | null>(null);
 
@@ -267,8 +267,13 @@ export function SettingsPage() {
                 <Icon name="info" size={16} />
                 <div className="small muted" style={{ lineHeight: 1.9 }}>
                   تنظیمات فقط توسط نقش «مدیر سامانه» قابل تغییر است و هر تغییر در گزارش فعالیت‌ها ثبت
-                  می‌شود. لوگو و رنگ‌ها در همین مرورگر ذخیره می‌شوند؛ برای اعمال روی همه دستگاه‌ها باید همین
-                  مقادیر را یک‌بار روی هر سیستم تنظیم کنید.
+                  می‌شود. منبع داده فعلی:{' '}
+                  <span className="strong">
+                    {serverMode ? 'سرور (دیتابیس MySQL)' : 'حافظه همین مرورگر'}
+                  </span>
+                  {serverMode
+                    ? ' — تغییرات روی سرور ذخیره می‌شود و برای همه دستگاه‌ها یکسان است.'
+                    : ' — برای اشتراک داده بین چند دستگاه، سرور و دیتابیس را فعال کنید.'}
                 </div>
               </div>
               <Button variant="primary" icon="check" block className="mt-14" onClick={save} disabled={!dirty}>

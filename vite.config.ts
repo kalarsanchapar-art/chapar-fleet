@@ -8,6 +8,13 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true,
+    proxy: {
+      // در اجرای محلی، درخواست‌های /api به سرور Node هدایت می‌شوند.
+      '/api': {
+        target: process.env.VITE_API_TARGET || 'http://127.0.0.1:4000',
+        changeOrigin: true,
+      },
+    },
   },
   build: {
     outDir: 'dist',

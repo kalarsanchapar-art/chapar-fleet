@@ -1,0 +1,95 @@
+-- ═══════════════════════════════════════════════════════════════
+--  CHAPAR Fleet — schema (MySQL 8 / MariaDB 10.4+)
+--  همه جدول‌ها utf8mb4 هستند تا فارسی درست ذخیره شود.
+-- ═══════════════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS users (
+  id VARCHAR(64) NOT NULL,
+  username VARCHAR(64) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  full_name VARCHAR(160) NOT NULL,
+  role_id VARCHAR(32) NOT NULL,
+  phone VARCHAR(40) NOT NULL DEFAULT '',
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL,
+  last_login_at DATETIME NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_users_username (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS vehicles (
+  id VARCHAR(64) NOT NULL,
+  plate_left VARCHAR(2) NOT NULL,
+  plate_letter VARCHAR(4) NOT NULL,
+  plate_right VARCHAR(3) NOT NULL,
+  plate_region VARCHAR(2) NOT NULL,
+  driver_name VARCHAR(160) NOT NULL,
+  owner_name VARCHAR(160) NOT NULL,
+  camera_asset VARCHAR(64) NOT NULL,
+  gps_asset VARCHAR(64) NOT NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  notes TEXT NULL,
+  created_at DATETIME NOT NULL,
+  created_by VARCHAR(160) NOT NULL DEFAULT '',
+  PRIMARY KEY (id),
+  KEY idx_vehicles_plate (plate_left, plate_letter, plate_right, plate_region),
+  KEY idx_vehicles_driver (driver_name),
+  KEY idx_vehicles_assets (camera_asset, gps_asset)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS inspections (
+  id VARCHAR(64) NOT NULL,
+  vehicle_id VARCHAR(64) NOT NULL,
+  plate_snapshot VARCHAR(64) NOT NULL,
+  driver_snapshot VARCHAR(160) NOT NULL,
+  camera VARCHAR(16) NOT NULL DEFAULT 'ok',
+  gps VARCHAR(16) NOT NULL DEFAULT 'ok',
+  fire_extinguisher VARCHAR(16) NOT NULL DEFAULT 'ok',
+  lights VARCHAR(16) NOT NULL DEFAULT 'ok',
+  shift CHAR(1) NOT NULL,
+  recording_start DATE NOT NULL,
+  recording_end DATE NOT NULL,
+  inspected_at DATETIME NOT NULL,
+  inspector_id VARCHAR(64) NOT NULL,
+  inspector_name VARCHAR(160) NOT NULL,
+  type VARCHAR(16) NOT NULL DEFAULT 'regular',
+  reason TEXT NULL,
+  notes TEXT NULL,
+  result VARCHAR(16) NOT NULL DEFAULT 'passed',
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_inspections_vehicle (vehicle_id, inspected_at),
+  KEY idx_inspections_date (inspected_at),
+  CONSTRAINT fk_inspections_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicles (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS activity_logs (
+  id VARCHAR(64) NOT NULL,
+  at DATETIME NOT NULL,
+  user_id VARCHAR(64) NOT NULL,
+  user_name VARCHAR(160) NOT NULL,
+  action VARCHAR(48) NOT NULL,
+  description TEXT NOT NULL,
+  entity_type VARCHAR(24) NOT NULL,
+  entity_id VARCHAR(64) NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_logs_at (at),
+  KEY idx_logs_action (action)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS role_permissions (
+  role_id VARCHAR(32) NOT NULL,
+  permission VARCHAR(48) NOT NULL,
+  PRIMARY KEY (role_id, permission)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS app_settings (
+  id TINYINT NOT NULL DEFAULT 1,
+  company_name VARCHAR(160) NOT NULL DEFAULT '',
+  system_name VARCHAR(160) NOT NULL DEFAULT '',
+  logo_data_url MEDIUMTEXT NULL,
+  logo_letter VARCHAR(4) NOT NULL DEFAULT 'چ',
+  primary_color VARCHAR(9) NOT NULL DEFAULT '#0e2b4d',
+  accent_color VARCHAR(9) NOT NULL DEFAULT '#3d84c6',
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -27,6 +27,7 @@ import { createSeedDatabase } from '../data/seed';
 import { clearSession, loadDatabase, loadSession, saveDatabase, saveSession } from '../lib/storage';
 import { applyTheme, brandTitle, resolveSettings } from '../lib/settings';
 import { setReportBrand } from '../lib/export';
+import * as apiClient from '../lib/api';
 import { createId } from '../lib/ids';
 import { effectivePermissions, roleLabel } from '../lib/permissions';
 import { dateKeyOfIso, todayKey } from '../lib/dates';
@@ -111,7 +112,8 @@ interface AppContextValue {
   today: string;
   settings: AppSettings;
   updateSettings: (patch: Partial<AppSettings>) => MutationResult;
-  login: (username: string, password: string) => MutationResult;
+  serverMode: boolean;
+  login: (username: string, password: string) => Promise<MutationResult>;
   logout: () => void;
   addVehicle: (input: NewVehicleInput) => VehicleResult;
   updateVehicle: (id: string, input: NewVehicleInput) => MutationResult;
@@ -154,15 +156,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(() => loadSession());
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [today] = useState<string>(() => todayKey());
+  const [dataSource, setDataSource] = useState<'local' | 'server'>(
+    apiClient.getToken() ? 'server' : 'local',
+  );
+  const [bootState, setBootState] = useState<'checking' | 'ready'>('checking');
 
   useEffect(() => {
-    saveDatabase(db);
-  }, [db]);
+    if (dataSource === 'local') saveDatabase(db);
+  }, [db, dataSource]);
 
   useEffect(() => {
+    if (dataSource === 'server') return;
     if (session) saveSession(session);
     else clearSession();
-  }, [session]);
+  }, [session, dataSource]);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -180,6 +187,72 @@ export function AppProvider({ children }: { children: ReactNode }) {
       logo: settings.logoDataUrl || settings.logoLetter || 'چ',
     });
   }, [settings]);
+
+  /* ── تشخیص حالت سرور / محلی ─────────────────────────────── */
+
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      const available = await apiClient.detectServer();
+      if (cancelled) return;
+
+      if (!available) {
+        setDataSource('local');
+        setBootState('ready');
+        return;
+      }
+
+      setDataSource('server');
+      const storedToken = apiClient.getToken();
+      const storedUserId = apiClient.getTokenUserId();
+
+      if (storedToken && storedUserId) {
+        try {
+          const payload = await apiClient.api.data();
+          if (cancelled) return;
+          setDb(payload.data);
+          setSession({ userId: storedUserId, at: new Date().toISOString() });
+        } catch {
+          apiClient.clearToken();
+          setSession(null);
+        }
+      } else {
+        setSession(null);
+      }
+
+      if (!cancelled) setBootState('ready');
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const reloadFromServer = useCallback(async () => {
+    if (!apiClient.getToken()) return;
+    try {
+      const payload = await apiClient.api.data();
+      setDb(payload.data);
+    } catch {
+      /* اتصال موقتاً قطع است؛ داده‌های فعلی حفظ می‌شود */
+    }
+  }, []);
+
+  const syncSave = useCallback(
+    (operation: () => Promise<apiClient.DataResponse>) => {
+      if (dataSource !== 'server') return;
+      void operation()
+        .then((payload) => setDb(payload.data))
+        .catch((error: unknown) => {
+          const message =
+            error instanceof Error ? error.message : 'ذخیره‌سازی روی سرور انجام نشد.';
+          setToast({ id: Date.now(), text: message, tone: 'danger' });
+          void reloadFromServer();
+        });
+    },
+    [dataSource, reloadFromServer],
+  );
 
   const currentUser = useMemo(() => {
     if (!session) return null;
@@ -207,9 +280,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!can('admin.settings')) {
         return { ok: false, message: 'شما مجوز تغییر تنظیمات سامانه را ندارید.' };
       }
+      const nextSettings = resolveSettings({ ...(db.settings ?? {}), ...patch });
+      syncSave(() => apiClient.api.patch('/settings', nextSettings));
+
       setDb((prev) => ({
         ...prev,
-        settings: resolveSettings({ ...prev.settings, ...patch }),
+        settings: nextSettings,
         logs: [
           makeLog(
             currentUser,
@@ -223,11 +299,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }));
       return { ok: true };
     },
-    [currentUser, can],
+    [currentUser, can, db.settings, syncSave],
   );
 
   const login = useCallback(
-    (username: string, password: string): MutationResult => {
+    async (username: string, password: string): Promise<MutationResult> => {
+      if (dataSource === 'server') {
+        try {
+          const payload = await apiClient.api.login(username.trim(), password);
+          apiClient.setToken(payload.token, payload.user.id);
+          setDb(payload.data);
+          setSession({ userId: payload.user.id, at: new Date().toISOString() });
+          return { ok: true };
+        } catch (error) {
+          return {
+            ok: false,
+            message: error instanceof Error ? error.message : 'ورود ناموفق بود.',
+          };
+        }
+      }
+
       const cleanUsername = username.trim().toLowerCase();
       const user = db.users.find((u) => u.username.toLowerCase() === cleanUsername);
       if (!user || user.password !== password) {
@@ -248,11 +339,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }));
       return { ok: true };
     },
-    [db.users],
+    [dataSource, db.users],
   );
 
   const logout = useCallback(() => {
-    if (currentUser) {
+    if (currentUser && dataSource === 'local') {
       setDb((prev) => ({
         ...prev,
         logs: [
@@ -261,8 +352,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ],
       }));
     }
+    if (dataSource === 'server') apiClient.clearToken();
     setSession(null);
-  }, [currentUser]);
+  }, [currentUser, dataSource]);
 
   const addVehicle = useCallback(
     (input: NewVehicleInput): VehicleResult => {
@@ -291,6 +383,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
         createdAt: new Date().toISOString(),
         createdBy: currentUser.fullName,
       };
+
+      syncSave(() =>
+        apiClient.api.post('/vehicles', {
+          id: vehicle.id,
+          plate: vehicle.plate,
+          driverName: vehicle.driverName,
+          ownerName: vehicle.ownerName,
+          cameraAsset: vehicle.cameraAsset,
+          gpsAsset: vehicle.gpsAsset,
+          active: vehicle.active,
+          notes: vehicle.notes,
+        }),
+      );
 
       setDb((prev) => ({
         ...prev,
@@ -323,6 +428,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (db.vehicles.some((v) => v.id !== id && plateSearchKey(v.plate) === key)) {
         return { ok: false, message: 'خودروی دیگری با این پلاک ثبت شده است.' };
       }
+
+      syncSave(() =>
+        apiClient.api.put(`/vehicles/${id}`, {
+          plate: input.plate,
+          driverName: input.driverName,
+          ownerName: input.ownerName,
+          cameraAsset: input.cameraAsset,
+          gpsAsset: input.gpsAsset,
+          active: input.active,
+          notes: input.notes,
+        }),
+      );
 
       setDb((prev) => ({
         ...prev,
@@ -418,6 +535,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
         createdAt: new Date().toISOString(),
       };
 
+      syncSave(() =>
+        apiClient.api.post('/inspections', {
+          id: inspection.id,
+          vehicleId: inspection.vehicleId,
+          camera: inspection.camera,
+          gps: inspection.gps,
+          fireExtinguisher: inspection.fireExtinguisher,
+          lights: inspection.lights,
+          shift: inspection.shift,
+          recordingStart: inspection.recordingStart,
+          recordingEnd: inspection.recordingEnd,
+          inspectedAt: inspection.inspectedAt,
+          reason: inspection.reason,
+          notes: inspection.notes,
+        }),
+      );
+
       const defectLabels = equipmentDefects(inspection).length;
       setDb((prev) => ({
         ...prev,
@@ -462,6 +596,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         active: input.active,
         createdAt: new Date().toISOString(),
       };
+      syncSave(() =>
+        apiClient.api.post('/users', {
+          id: user.id,
+          username: user.username,
+          password: input.password,
+          fullName: user.fullName,
+          roleId: user.roleId,
+          phone: user.phone,
+          active: user.active,
+        }),
+      );
+
       setDb((prev) => ({
         ...prev,
         users: [...prev.users, user],
@@ -495,6 +641,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (id === currentUser.id && (input.roleId !== currentUser.roleId || !input.active)) {
         return { ok: false, message: 'نمی‌توانید نقش یا وضعیت حساب خودتان را تغییر دهید.' };
       }
+
+      syncSave(() =>
+        apiClient.api.put(`/users/${id}`, {
+          username,
+          password: input.password,
+          fullName: input.fullName.trim(),
+          roleId: input.roleId,
+          phone: input.phone.trim(),
+          active: input.active,
+        }),
+      );
 
       setDb((prev) => ({
         ...prev,
@@ -535,6 +692,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const target = db.users.find((u) => u.id === id);
       if (!target) return { ok: false, message: 'کاربر یافت نشد.' };
 
+      syncSave(() => apiClient.api.patch(`/users/${id}/active`, { active: !target.active }));
+
       setDb((prev) => ({
         ...prev,
         users: prev.users.map((user) =>
@@ -559,6 +718,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const setRolePermission = useCallback(
     (roleId: RoleId, permission: Permission, enabled: boolean) => {
       if (!currentUser || !can('admin.roles') || roleId === 'admin') return;
+      syncSave(() => apiClient.api.patch(`/roles/${roleId}/permissions`, { permission, enabled }));
       setDb((prev) => {
         const current = prev.permissions[roleId] ?? [];
         const next = enabled
@@ -580,18 +740,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
         };
       });
     },
-    [currentUser, can],
+    [currentUser, can, syncSave],
   );
 
   const logExport = useCallback(
     (description: string) => {
       if (!currentUser) return;
+      if (dataSource === 'server') {
+        void apiClient.api.log(description).catch(() => undefined);
+      }
       setDb((prev) => ({
         ...prev,
         logs: [makeLog(currentUser, 'report.export', description, 'report', createId('rep')), ...prev.logs],
       }));
     },
-    [currentUser],
+    [currentUser, dataSource],
   );
 
   const summaryFor = useCallback(
@@ -609,6 +772,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({
       settings,
       updateSettings,
+      serverMode: dataSource === 'server',
       vehicles: db.vehicles,
       inspections: db.inspections,
       users: db.users,
@@ -659,8 +823,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       eligibilityFor,
       settings,
       updateSettings,
+      dataSource,
     ],
   );
+
+  if (bootState === 'checking') {
+    return (
+      <div className="boot-splash">
+        <div className="boot-splash__logo">{settings.logoLetter || 'چ'}</div>
+        <div className="boot-splash__text">در حال اتصال به سامانه…</div>
+      </div>
+    );
+  }
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

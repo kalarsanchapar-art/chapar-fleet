@@ -15,7 +15,7 @@ export function LoginPage() {
 
   if (currentUser) return <Navigate to="/" replace />;
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
     if (!username.trim() || !password) {
@@ -23,7 +23,7 @@ export function LoginPage() {
       return;
     }
     setSubmitting(true);
-    const result = login(username, password);
+    const result = await login(username, password);
     setSubmitting(false);
     if (!result.ok) {
       setError(result.message ?? 'ورود ناموفق بود.');

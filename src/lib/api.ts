@@ -1,0 +1,165 @@
+import type { Database } from '../types';
+
+/* ─────────────────────────────────────────────────────────────
+   لایه ارتباط با سرور (API)
+   اگر سروری در دسترس نباشد، برنامه در حالت محلی (localStorage)
+   کار می‌کند و هیچ خطایی به کاربر نشان داده نمی‌شود.
+   ───────────────────────────────────────────────────────────── */
+
+const TOKEN_KEY = 'chapar-fleet:token';
+const USER_KEY = 'chapar-fleet:token-user';
+
+const configured = (import.meta.env.VITE_API_URL as string | undefined) || '';
+const BASE = configured ? configured.replace(/\/$/, '') : '/api';
+
+export interface DataResponse {
+  data: Database;
+}
+
+export interface LoginResponse extends DataResponse {
+  token: string;
+  user: { id: string };
+}
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+function readStored(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStored(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    /* ignore */
+  }
+}
+
+function removeStored(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    /* ignore */
+  }
+}
+
+let token: string | null = readStored(TOKEN_KEY);
+let tokenUserId: string | null = readStored(USER_KEY);
+
+export function getToken(): string | null {
+  return token;
+}
+
+export function getTokenUserId(): string | null {
+  return tokenUserId;
+}
+
+export function setToken(nextToken: string, userId: string): void {
+  token = nextToken;
+  tokenUserId = userId;
+  writeStored(TOKEN_KEY, nextToken);
+  writeStored(USER_KEY, userId);
+}
+
+export function clearToken(): void {
+  token = null;
+  tokenUserId = null;
+  removeStored(TOKEN_KEY);
+  removeStored(USER_KEY);
+}
+
+export function isServerConfigured(): boolean {
+  return true;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}${path}`, { ...init, headers });
+  } catch {
+    throw new ApiError('ارتباط با سرور برقرار نشد.', 0);
+  }
+
+  const text = await response.text();
+  let payload: unknown = null;
+  try {
+    payload = text ? JSON.parse(text) : null;
+  } catch {
+    // پاسخ HTML یعنی این آدرس را سرور API نمی‌دهد (مثلاً میزبانی فقط ایستا).
+    throw new ApiError('پاسخ سرور قابل خواندن نیست.', response.status || 0);
+  }
+
+  if (!response.ok) {
+    const message =
+      payload && typeof payload === 'object' && 'message' in payload
+        ? String((payload as { message?: string }).message)
+        : 'خطا در انجام درخواست.';
+    throw new ApiError(message, response.status);
+  }
+
+  return payload as T;
+}
+
+/** بررسی می‌کند سرور API واقعاً بالاست (نه فقط یک صفحه HTML). */
+export async function detectServer(timeoutMs = 2500): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${BASE}/health`, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) return false;
+    const payload = (await response.json()) as { ok?: boolean };
+    return Boolean(payload && payload.ok === true);
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+export const api = {
+  login(username: string, password: string): Promise<LoginResponse> {
+    return request<LoginResponse>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+  },
+  data(): Promise<DataResponse> {
+    return request<DataResponse>('/data');
+  },
+  post(path: string, body: unknown): Promise<DataResponse> {
+    return request<DataResponse>(path, { method: 'POST', body: JSON.stringify(body) });
+  },
+  put(path: string, body: unknown): Promise<DataResponse> {
+    return request<DataResponse>(path, { method: 'PUT', body: JSON.stringify(body) });
+  },
+  patch(path: string, body: unknown): Promise<DataResponse> {
+    return request<DataResponse>(path, { method: 'PATCH', body: JSON.stringify(body) });
+  },
+  log(description: string): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>('/logs', {
+      method: 'POST',
+      body: JSON.stringify({ description }),
+    });
+  },
+};
