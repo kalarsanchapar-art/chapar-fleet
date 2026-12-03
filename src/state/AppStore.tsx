@@ -122,6 +122,8 @@ interface AppContextValue {
   logout: () => void;
   addVehicle: (input: NewVehicleInput) => VehicleResult;
   updateVehicle: (id: string, input: NewVehicleInput) => MutationResult;
+  archiveVehicle: (id: string) => MutationResult;
+  restoreVehicle: (id: string) => MutationResult;
   addInspection: (input: NewInspectionInput) => InspectionResult;
   addUser: (input: NewUserInput) => MutationResult;
   updateUser: (id: string, input: NewUserInput) => MutationResult;
@@ -366,6 +368,73 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     },
     [currentUser, can, db.settings, syncSave],
+  );
+
+  /**
+   * حذف خودرو = بایگانی کردن.
+   * سابقه خودرو و تمام بازرسی‌های آن برای همیشه حفظ می‌شود.
+   */
+  const archiveVehicle = useCallback(
+    (id: string): MutationResult => {
+      if (!currentUser) return { ok: false, message: 'ابتدا وارد سامانه شوید.' };
+      if (!can('vehicles.manage')) return { ok: false, message: 'شما مجوز حذف خودرو را ندارید.' };
+      const vehicle = db.vehicles.find((item) => item.id === id);
+      if (!vehicle) return { ok: false, message: 'خودرو یافت نشد.' };
+
+      const at = new Date().toISOString();
+      syncSave(() => apiClient.api.del(`/vehicles/${id}`));
+
+      setDb((prev) => ({
+        ...prev,
+        vehicles: prev.vehicles.map((item) =>
+          item.id === id ? { ...item, active: false, archivedAt: at } : item,
+        ),
+        logs: [
+          makeLog(
+            currentUser,
+            'vehicle.archive',
+            `حذف خودرو ${vehicle.driverName} از فهرست ناوگان — سوابق بازرسی حفظ شد`,
+            'vehicle',
+            id,
+          ),
+          ...prev.logs,
+        ],
+      }));
+
+      return { ok: true };
+    },
+    [currentUser, can, db.vehicles, syncSave],
+  );
+
+  const restoreVehicle = useCallback(
+    (id: string): MutationResult => {
+      if (!currentUser) return { ok: false, message: 'ابتدا وارد سامانه شوید.' };
+      if (!can('vehicles.manage')) return { ok: false, message: 'شما مجوز بازگرداندن خودرو را ندارید.' };
+      const vehicle = db.vehicles.find((item) => item.id === id);
+      if (!vehicle) return { ok: false, message: 'خودرو یافت نشد.' };
+
+      syncSave(() => apiClient.api.post(`/vehicles/${id}/restore`, {}));
+
+      setDb((prev) => ({
+        ...prev,
+        vehicles: prev.vehicles.map((item) =>
+          item.id === id ? { ...item, active: true, archivedAt: null } : item,
+        ),
+        logs: [
+          makeLog(
+            currentUser,
+            'vehicle.update',
+            `بازگرداندن خودرو ${vehicle.driverName} به فهرست ناوگان`,
+            'vehicle',
+            id,
+          ),
+          ...prev.logs,
+        ],
+      }));
+
+      return { ok: true };
+    },
+    [currentUser, can, db.vehicles, syncSave],
   );
 
   const login = useCallback(
@@ -888,6 +957,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({
       settings,
       updateSettings,
+      archiveVehicle,
+      restoreVehicle,
       serverMode: dataSource === 'server',
       mail,
       refreshMail,
@@ -941,6 +1012,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       eligibilityFor,
       settings,
       updateSettings,
+      archiveVehicle,
+      restoreVehicle,
       dataSource,
       mail,
       refreshMail,

@@ -182,6 +182,9 @@ export const api = {
   patch(path: string, body: unknown): Promise<DataResponse> {
     return request<DataResponse>(path, { method: 'PATCH', body: JSON.stringify(body) });
   },
+  del(path: string): Promise<DataResponse> {
+    return request<DataResponse>(path, { method: 'DELETE' });
+  },
   log(description: string): Promise<{ ok: boolean }> {
     return request<{ ok: boolean }>('/logs', {
       method: 'POST',

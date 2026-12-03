@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS vehicles (
   notes TEXT NULL,
   created_at DATETIME NOT NULL,
   created_by VARCHAR(160) NOT NULL DEFAULT '',
+  archived_at DATETIME NULL,
   PRIMARY KEY (id),
   KEY idx_vehicles_plate (plate_left, plate_letter, plate_right, plate_region),
   KEY idx_vehicles_driver (driver_name),

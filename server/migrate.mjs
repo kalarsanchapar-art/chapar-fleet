@@ -21,6 +21,8 @@ const COLUMNS = [
   ['users', 'email', "VARCHAR(160) NOT NULL DEFAULT ''"],
   ['app_settings', 'theme_mode', "VARCHAR(8) NOT NULL DEFAULT 'light'"],
   ['app_settings', 'density', "VARCHAR(12) NOT NULL DEFAULT 'comfortable'"],
+  // بایگانی خودرو: حذف فیزیکی نمی‌شود تا سوابق بازرسی از بین نرود.
+  ['vehicles', 'archived_at', 'DATETIME NULL'],
 ];
 
 function nowSql() {

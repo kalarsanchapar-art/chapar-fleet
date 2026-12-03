@@ -10,6 +10,7 @@ import { VehicleStatusBadge } from '../../components/ui/Badge';
 import { DataTable, type Column } from '../../components/ui/DataTable';
 import { Pagination } from '../../components/ui/Pagination';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { Modal } from '../../components/ui/Modal';
 import { VehicleFormModal } from './VehicleFormModal';
 import { formatDateKey } from '../../lib/dates';
 import { formatPlate, plateMatchesVehicle } from '../../lib/plates';
@@ -25,11 +26,11 @@ interface Row {
   summary: VehicleSummary;
 }
 
-type StatusFilter = 'all' | 'ok' | 'due' | 'overdue' | 'defective' | 'never' | 'inactive';
+type StatusFilter = 'all' | 'ok' | 'due' | 'overdue' | 'defective' | 'never' | 'inactive' | 'archived';
 type SortKey = 'default' | 'due' | 'driver';
 
 export function VehiclesPage() {
-  const { vehicles, inspections, today, can, logExport, notify } = useApp();
+  const { vehicles, inspections, today, can, logExport, notify, archiveVehicle, restoreVehicle } = useApp();
   const [params, setParams] = useSearchParams();
 
   const [query, setQuery] = useState('');
@@ -38,6 +39,7 @@ export function VehiclesPage() {
   const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Vehicle | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Vehicle | null>(null);
 
   const registerParam = params.get('register');
   const plateParam = params.get('plate') ?? '';
@@ -74,6 +76,9 @@ export function VehiclesPage() {
     });
 
     const filteredByStatus = searched.filter((row) => {
+      if (status === 'archived') return Boolean(row.vehicle.archivedAt);
+      // خودروهای حذف‌شده فقط در فیلتر «بایگانی» دیده می‌شوند.
+      if (row.vehicle.archivedAt) return false;
       if (status === 'all') return true;
       if (status === 'inactive') return !row.vehicle.active;
       if (!row.vehicle.active) return false;
@@ -226,31 +231,65 @@ export function VehiclesPage() {
             پرونده
           </Link>
           {can('vehicles.manage') ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="edit"
-              onClick={(event) => {
-                event.stopPropagation();
-                setEditing(row.vehicle);
-                setModalOpen(true);
-              }}
-            >
-              ویرایش
-            </Button>
+            row.vehicle.archivedAt ? (
+              <Button
+                size="sm"
+                variant="outline"
+                icon="history"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  const result = restoreVehicle(row.vehicle.id);
+                  if (!result.ok) notify(result.message ?? 'بازگرداندن انجام نشد.', 'danger');
+                  else notify('خودرو به فهرست ناوگان بازگشت.', 'ok');
+                }}
+              >
+                بازگرداندن
+              </Button>
+            ) : (
+              <>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="edit"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setEditing(row.vehicle);
+                    setModalOpen(true);
+                  }}
+                >
+                  ویرایش
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="close"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setPendingDelete(row.vehicle);
+                  }}
+                  aria-label="حذف خودرو"
+                >
+                  حذف
+                </Button>
+              </>
+            )
           ) : null}
         </div>
       ),
     },
   ];
 
-  const activeCount = vehicles.filter((vehicle) => vehicle.active).length;
+  const archivedCount = vehicles.filter((vehicle) => vehicle.archivedAt).length;
+  const liveVehicles = vehicles.filter((vehicle) => !vehicle.archivedAt);
+  const activeCount = liveVehicles.filter((vehicle) => vehicle.active).length;
 
   return (
     <>
       <PageHeader
         title="خودروهای ناوگان"
-        subtitle={`${toFaDigits(vehicles.length)} خودرو ثبت شده — ${toFaDigits(activeCount)} خودرو فعال در چرخه بازرسی`}
+        subtitle={`${toFaDigits(liveVehicles.length)} خودرو ثبت شده — ${toFaDigits(activeCount)} خودرو فعال در چرخه بازرسی${
+          archivedCount > 0 ? ` — ${toFaDigits(archivedCount)} حذف‌شده` : ''
+        }`}
         actions={
           <>
             {can('reports.export') ? (
@@ -303,6 +342,7 @@ export function VehiclesPage() {
               <option value="defective">تجهیزات معیوب</option>
               <option value="never">بدون بازرسی</option>
               <option value="inactive">خودروهای غیرفعال</option>
+              <option value="archived">حذف‌شده‌ها (بایگانی)</option>
             </Select>
           </Field>
 
@@ -360,6 +400,53 @@ export function VehiclesPage() {
           unit="خودرو"
         />
       </section>
+
+      <Modal
+        open={Boolean(pendingDelete)}
+        title="حذف خودرو از ناوگان"
+        subtitle="این خودرو از فهرست کاری خارج می‌شود، اما همه سوابق بازرسی آن برای همیشه می‌ماند."
+        onClose={() => setPendingDelete(null)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setPendingDelete(null)}>
+              انصراف
+            </Button>
+            <Button
+              variant="danger"
+              icon="close"
+              onClick={() => {
+                if (!pendingDelete) return;
+                const result = archiveVehicle(pendingDelete.id);
+                if (!result.ok) {
+                  notify(result.message ?? 'حذف خودرو انجام نشد.', 'danger');
+                  return;
+                }
+                notify('خودرو از فهرست ناوگان حذف شد؛ سوابق بازرسی آن حفظ شد.', 'ok');
+                setPendingDelete(null);
+              }}
+            >
+              حذف خودرو
+            </Button>
+          </>
+        }
+      >
+        {pendingDelete ? (
+          <div className="flex-col" style={{ gap: 12 }}>
+            <PlateBadge plate={pendingDelete.plate} size="md" />
+            <div className="small">
+              راننده: <span className="strong">{pendingDelete.driverName}</span>
+              <br />
+              مالک: {pendingDelete.ownerName}
+            </div>
+            <div className="notice notice--warn">
+              <span>
+                این خودرو از فهرست ناوگان و داشبورد حذف می‌شود ولی داده‌ها پاک نمی‌شوند. هر زمان لازم
+                شد، از فیلتر «حذف‌شده‌ها (بایگانی)» می‌توانید آن را بازگردانید.
+              </span>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
 
       <VehicleFormModal
         open={modalOpen}

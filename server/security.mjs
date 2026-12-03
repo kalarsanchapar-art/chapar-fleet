@@ -74,7 +74,7 @@ export const corsOptions = {
     error.publicMessage = 'این دامنه اجازه دسترسی به API را ندارد.';
     callback(error);
   },
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
   maxAge: 600,
 };

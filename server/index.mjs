@@ -56,7 +56,7 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.setHeader('Access-Control-Max-Age', '600');
   }
 
@@ -314,6 +314,27 @@ app.put(
       throw new Error('اطلاعات خودرو کامل نیست.');
     }
     await repo.updateVehicleRecord(req.params.id, req.body, req.actor);
+    await replyWithData(res);
+  }),
+);
+
+/** بایگانی خودرو — سوابق بازرسی حذف نمی‌شوند. */
+app.delete(
+  '/api/vehicles/:id',
+  authenticate,
+  requirePermission('vehicles.manage'),
+  route(async (req, res) => {
+    await repo.archiveVehicle(req.params.id, req.actor);
+    await replyWithData(res);
+  }),
+);
+
+app.post(
+  '/api/vehicles/:id/restore',
+  authenticate,
+  requirePermission('vehicles.manage'),
+  route(async (req, res) => {
+    await repo.restoreVehicle(req.params.id, req.actor);
     await replyWithData(res);
   }),
 );
