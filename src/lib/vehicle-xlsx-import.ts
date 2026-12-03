@@ -1,7 +1,6 @@
 import * as XLSX from 'xlsx';
-import { persianParts, toGregorianDate } from './persian-calendar';
+import { isValidJalaaliDate, toGregorian } from 'jalaali-js';
 import type { Plate } from '../types';
-import { emptyPlate } from './plates';
 import { parseImportedPlate } from './vehicle-import';
 import { toLatinDigits } from './digits';
 
@@ -24,8 +23,10 @@ export const VEHICLE_IMPORT_FIELDS = [
   { key: 'fireExtinguisher', label: 'وضعیت کپسول' },
   { key: 'lights', label: 'وضعیت چراغ‌ها' },
   { key: 'shift', label: 'شیفت بازرسی' },
-  { key: 'recordingStart', label: 'شروع بازه ضبط' },
-  { key: 'recordingEnd', label: 'پایان بازه ضبط' },
+  { key: 'recordingStart', label: 'تاریخ شروع ضبط' },
+  { key: 'recordingStartTime', label: 'ساعت شروع ضبط' },
+  { key: 'recordingEnd', label: 'تاریخ پایان ضبط' },
+  { key: 'recordingEndTime', label: 'ساعت پایان ضبط' },
   { key: 'inspectorName', label: 'نام بازرس' },
   { key: 'inspectionType', label: 'نوع بازرسی' },
   { key: 'reason', label: 'دلیل بازرسی' },
@@ -38,6 +39,7 @@ export type VehicleImportMapping = Partial<Record<VehicleImportField, number>>;
 export interface VehicleImportCandidate {
   rowNumber: number;
   source?: string;
+  candidateId?: string;
   plate: Plate | null;
   vehicle: {
     driverName: string;
@@ -55,7 +57,9 @@ export interface VehicleImportCandidate {
     lights: 'ok' | 'faulty' | 'missing' | 'na';
     shift: string;
     recordingStart: string;
+    recordingStartTime: string;
     recordingEnd: string;
+    recordingEndTime: string;
     inspectorName: string;
     type: 'regular' | 'early';
     reason: string;
@@ -69,10 +73,16 @@ export interface VehicleImportCandidate {
 export interface VehicleImportPreviewRow {
   rowNumber: number;
   source?: string;
+  candidateId: string;
+  cameraAsset: string;
+  gpsAsset: string;
+  vehicleActive: boolean | null;
+  vehicleNotes: string;
+  inspection: VehicleImportCandidate['inspection'];
   plate: string;
   driverName: string;
   ownerName: string;
-  vehicleAction: 'create' | 'reuse' | 'existing' | 'archived' | 'blocked' | 'ambiguous';
+  vehicleAction: 'create' | 'reuse' | 'existing' | 'archived' | 'blocked' | 'ambiguous' | 'unknown';
   vehicleId: string;
   inspectionAction: 'create' | 'duplicate' | 'blocked' | 'none';
   inspectionAt: string;
@@ -87,8 +97,15 @@ export interface VehicleImportPreview {
   rows: VehicleImportPreviewRow[];
   summary: {
     totalRows: number;
+    importableRows: number;
     newVehicles: number;
     matchedVehicles: number;
+    unknownPlates: number;
+    invalidDates: number;
+    invalidShifts: number;
+    incompleteRecordingRanges: number;
+    unknownEquipment: number;
+    manualReview: number;
     newInspections: number;
     duplicateInspections: number;
     blockedInspections: number;
@@ -103,6 +120,7 @@ export interface VehicleImportResult {
   duplicateInspectionsSkipped: number;
   blockedInspectionsSkipped: number;
   blockedVehiclesSkipped: number;
+  unknownVehiclesSkipped: number;
   discrepancies: number;
   importedRows: number;
 }
@@ -118,26 +136,28 @@ export interface ParsedExcelWorkbook {
 }
 
 const HEADER_ALIASES: Record<VehicleImportField, string[]> = {
-  plate: ['پلاک', 'پلاک خودرو', 'شماره پلاک', 'شماره ثبت خودرو', 'plate', 'license plate', 'registration number'],
+  plate: ['پلاک', 'پلاک خودرو', 'شماره پلاک', 'شماره ثبت خودرو', 'شماره خودرو', 'plate', 'license plate', 'registration number', 'vehicle number'],
   plateLeft: ['دو رقم اول پلاک', 'قسمت اول پلاک', 'پلاک چپ', 'plate left', 'plate prefix'],
   plateLetter: ['حرف پلاک', 'حرف وسط پلاک', 'plate letter'],
   plateRight: ['سه رقم پلاک', 'قسمت دوم پلاک', 'پلاک راست', 'plate right', 'plate number'],
   plateRegion: ['کد ایران', 'کد منطقه پلاک', 'منطقه پلاک', 'ایران', 'plate region', 'region code'],
   driverName: ['نام راننده', 'نام و نام خانوادگی راننده', 'راننده', 'راننده خودرو', 'driver', 'driver name'],
   ownerName: ['مالک خودرو', 'نام مالک', 'مالک', 'شرکت مالک', 'owner', 'owner name', 'company'],
-  cameraAsset: ['شماره اموال دوربین', 'کد اموال دوربین', 'شماره دوربین', 'دارایی دوربین', 'camera asset', 'camera tag'],
+  cameraAsset: ['شماره اموال دوربین', 'کد اموال دوربین', 'شماره دوربین', 'دارایی دوربین', 'مشخصات دوربین', 'شماره اموال', 'camera asset', 'camera tag'],
   gpsAsset: ['شماره اموال ردیاب', 'کد اموال ردیاب', 'شماره ردیاب', 'gps asset', 'gps tag', 'tracker asset'],
   active: ['وضعیت خودرو', 'وضعیت فعالیت', 'فعال یا غیرفعال', 'active', 'vehicle status'],
   vehicleNotes: ['توضیحات خودرو', 'یادداشت خودرو', 'vehicle notes'],
-  inspectedAt: ['تاریخ و ساعت بازرسی', 'زمان بازرسی', 'تاریخ بازرسی', 'تاریخ انجام بازرسی', 'inspection date', 'inspection datetime', 'inspected at', 'تاریخ', 'date'],
+  inspectedAt: ['تاریخ و ساعت بازرسی', 'زمان بازرسی', 'تاریخ بازرسی', 'تاریخ انجام بازرسی', 'تاریخ بررسی', 'inspection date', 'inspection datetime', 'inspected at', 'تاریخ', 'date'],
   inspectionTime: ['ساعت بازرسی', 'inspection time'],
   camera: ['وضعیت دوربین', 'نتیجه دوربین', 'camera status'],
   gps: ['وضعیت ردیاب در بازرسی', 'وضعیت gps', 'نتیجه ردیاب', 'gps status'],
   fireExtinguisher: ['وضعیت کپسول', 'کپسول آتش نشانی', 'کپسول', 'fire extinguisher', 'extinguisher status'],
   lights: ['وضعیت چراغ ها', 'وضعیت چراغ', 'چراغ ها', 'چراغ', 'lights status'],
-  shift: ['شیفت بازرسی', 'شیفت کاری', 'شیفت', 'shift'],
-  recordingStart: ['شروع بازه ضبط', 'تاریخ شروع ضبط', 'شروع ضبط دوربین', 'recording start', 'recording from'],
-  recordingEnd: ['پایان بازه ضبط', 'تاریخ پایان ضبط', 'پایان ضبط دوربین', 'recording end', 'recording to'],
+  shift: ['شیفت بازرسی', 'شیفت کاری', 'شیفت', 'کیسه', 'shift'],
+  recordingStart: ['شروع بازه ضبط', 'تاریخ شروع ضبط', 'تاریخ شروع', 'تاریخ و ساعت شروع ضبط', 'شروع ضبط دوربین', 'شروع ضبط', 'recording start', 'recording from', 'start date', 'start datetime'],
+  recordingStartTime: ['ساعت شروع', 'زمان شروع', 'ساعت شروع ضبط', 'زمان شروع ضبط', 'start time', 'recording start time'],
+  recordingEnd: ['پایان بازه ضبط', 'تاریخ پایان ضبط', 'تاریخ پایان', 'تاریخ و ساعت پایان ضبط', 'پایان ضبط دوربین', 'پایان ضبط', 'recording end', 'recording to', 'end date', 'end datetime'],
+  recordingEndTime: ['ساعت پایان', 'زمان پایان', 'ساعت پایان ضبط', 'زمان پایان ضبط', 'end time', 'recording end time'],
   inspectorName: ['نام بازرس', 'بازرس خودرو', 'بازرس', 'inspector name', 'inspector'],
   inspectionType: ['نوع بازرسی', 'نوع بازدید', 'inspection type'],
   reason: ['دلیل بازرسی', 'علت بازرسی', 'دلیل فوق العاده', 'inspection reason'],
@@ -148,6 +168,7 @@ function normalizedHeader(value: unknown): string {
   return String(value ?? '')
     .normalize('NFKC')
     .toLocaleLowerCase('fa')
+    .replace(/[\u200b-\u200f\u2060\ufeff]/g, '')
     .replace(/[يى]/g, 'ی')
     .replace(/ك/g, 'ک')
     .replace(/[\u064b-\u065f\u0670]/g, '')
@@ -194,7 +215,7 @@ export function findVehicleImportHeaderRow(rows: unknown[][]): number {
   for (let index = 0; index < limit; index += 1) {
     const mapping = detectVehicleImportMapping(rows[index] || []);
     const keys = Object.keys(mapping);
-    const hasPlate = Boolean(mapping.plate !== undefined || (mapping.plateLeft !== undefined && mapping.plateLetter !== undefined && mapping.plateRight !== undefined && mapping.plateRegion !== undefined));
+    const hasPlate = Boolean(mapping.plate !== undefined || (mapping.plateLeft !== undefined && mapping.plateRight !== undefined && mapping.plateRegion !== undefined));
     const score = keys.length + (hasPlate ? 4 : 0);
     if (score > bestScore) {
       bestScore = score;
@@ -225,8 +246,8 @@ function cellText(value: unknown): string {
 function excelDateParts(value: unknown): { year: number; month: number; day: number; hour: number; minute: number; second: number } | null {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     return {
-      year: value.getFullYear(), month: value.getMonth() + 1, day: value.getDate(),
-      hour: value.getHours(), minute: value.getMinutes(), second: value.getSeconds(),
+      year: value.getUTCFullYear(), month: value.getUTCMonth() + 1, day: value.getUTCDate(),
+      hour: value.getUTCHours(), minute: value.getUTCMinutes(), second: value.getUTCSeconds(),
     };
   }
   if (typeof value === 'number' && value > 0 && value < 100000) {
@@ -240,58 +261,89 @@ function persianDigits(value: string): string {
   return toLatinDigits(value).replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
 }
 
-function buildDateParts(year: number, month: number, day: number, hour = 12, minute = 0, second = 0) {
+function buildDateParts(year: number, month: number, day: number, hour = 12, minute = 0, second = 0, hasTime = false) {
   if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day) ||
       !Number.isInteger(hour) || !Number.isInteger(minute) || !Number.isInteger(second) ||
       hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) return null;
 
-  let date: Date;
+  let gregorianYear = year;
+  let gregorianMonth = month;
+  let gregorianDay = day;
   if (year >= 1200 && year <= 1600) {
-    const converted = toGregorianDate(year, month, day);
-    const jalali = persianParts(converted);
-    if (jalali.year !== year || jalali.month !== month || jalali.day !== day) return null;
-    date = new Date(converted.getFullYear(), converted.getMonth(), converted.getDate(), hour, minute, second, 0);
-  } else {
-    date = new Date(year, month - 1, day, hour, minute, second, 0);
-    if (date.getFullYear() !== year || date.getMonth() + 1 !== month || date.getDate() !== day) return null;
+    try {
+      if (!isValidJalaaliDate(year, month, day)) return null;
+      const converted = toGregorian(year, month, day);
+      gregorianYear = converted.gy;
+      gregorianMonth = converted.gm;
+      gregorianDay = converted.gd;
+    } catch {
+      return null;
+    }
   }
-  if (Number.isNaN(date.getTime())) return null;
+
+  const date = new Date(gregorianYear, gregorianMonth - 1, gregorianDay, hour, minute, second, 0);
+  if (date.getFullYear() !== gregorianYear || date.getMonth() + 1 !== gregorianMonth || date.getDate() !== gregorianDay) return null;
   const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-  return { dateKey, iso: date.toISOString(), date };
+  return { dateKey, iso: date.toISOString(), date, hasTime };
 }
 
-function parseDateCell(value: unknown): { dateKey: string; iso: string; date: Date } | null {
+function parseDateCell(value: unknown): { dateKey: string; iso: string; date: Date; hasTime: boolean } | null {
   const excelParts = excelDateParts(value);
-  if (excelParts) return buildDateParts(excelParts.year, excelParts.month, excelParts.day, excelParts.hour, excelParts.minute, excelParts.second);
-  const text = persianDigits(cellText(value)).trim();
+  if (excelParts) {
+    const hasTime = excelParts.hour !== 0 || excelParts.minute !== 0 || excelParts.second !== 0;
+    return buildDateParts(excelParts.year, excelParts.month, excelParts.day, excelParts.hour, excelParts.minute, excelParts.second, hasTime);
+  }
+  const text = persianDigits(cellText(value)).replace(/[\u200b-\u200f\u2060\ufeff]/g, '').trim();
   if (!text) return null;
-  const isoMatch = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  const isoMatch = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
   if (isoMatch) {
-    return buildDateParts(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]), Number(isoMatch[4] ?? 12), Number(isoMatch[5] ?? 0), Number(isoMatch[6] ?? 0));
+    const hasTime = isoMatch[4] !== undefined;
+    return buildDateParts(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]), Number(isoMatch[4] ?? 12), Number(isoMatch[5] ?? 0), Number(isoMatch[6] ?? 0), hasTime);
   }
-  const dayFirst = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  const dayFirst = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
   if (dayFirst) {
-    return buildDateParts(Number(dayFirst[3]), Number(dayFirst[2]), Number(dayFirst[1]), Number(dayFirst[4] ?? 12), Number(dayFirst[5] ?? 0), Number(dayFirst[6] ?? 0));
+    const hasTime = dayFirst[4] !== undefined;
+    return buildDateParts(Number(dayFirst[3]), Number(dayFirst[2]), Number(dayFirst[1]), Number(dayFirst[4] ?? 12), Number(dayFirst[5] ?? 0), Number(dayFirst[6] ?? 0), hasTime);
   }
-  const parsed = new Date(text);
-  if (!Number.isNaN(parsed.getTime())) {
-    return buildDateParts(parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate(), parsed.getHours(), parsed.getMinutes(), parsed.getSeconds());
+  if (/T.*(?:Z|[+-]\d{2}:?\d{2})$/.test(text)) {
+    const parsed = new Date(text);
+    if (!Number.isNaN(parsed.getTime())) {
+      return buildDateParts(parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate(), parsed.getHours(), parsed.getMinutes(), parsed.getSeconds(), true);
+    }
   }
   return null;
 }
 
 function parseTimeCell(value: unknown): { hour: number; minute: number; second: number } | null {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return { hour: value.getHours(), minute: value.getMinutes(), second: value.getSeconds() };
+    return { hour: value.getUTCHours(), minute: value.getUTCMinutes(), second: value.getUTCSeconds() };
   }
   if (typeof value === 'number' && Number.isFinite(value)) {
-    const fraction = value % 1;
-    const seconds = Math.round(fraction * 86400) % 86400;
+    const seconds = Math.round((value % 1) * 86400) % 86400;
     return { hour: Math.floor(seconds / 3600), minute: Math.floor((seconds % 3600) / 60), second: seconds % 60 };
   }
-  const text = persianDigits(cellText(value)).trim();
-  const match = text.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
-  return match ? { hour: Number(match[1]), minute: Number(match[2]), second: Number(match[3] || 0) } : null;
+  const text = persianDigits(cellText(value)).replace(/[\u200b-\u200f\u2060\ufeff]/g, '').trim();
+  const match = text.match(/^(?:.*[ T])?(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (!match) return null;
+  const time = { hour: Number(match[1]), minute: Number(match[2]), second: Number(match[3] || 0) };
+  return time.hour <= 23 && time.minute <= 59 && time.second <= 59 ? time : null;
+}
+
+function timeFromDate(date: Date): { hour: number; minute: number; second: number } {
+  return { hour: date.getHours(), minute: date.getMinutes(), second: date.getSeconds() };
+}
+
+function formatTime(time: { hour: number; minute: number; second: number }): string {
+  return `${String(time.hour).padStart(2, '0')}:${String(time.minute).padStart(2, '0')}:${String(time.second).padStart(2, '0')}`;
+}
+
+export function parseVehicleImportDate(value: unknown): string {
+  return parseDateCell(value)?.iso || '';
+}
+
+export function parseVehicleImportTime(value: unknown): string {
+  const parsed = parseTimeCell(value);
+  return parsed ? formatTime(parsed) : '';
 }
 
 function parseStatus(value: unknown): 'ok' | 'faulty' | 'missing' | 'na' {
@@ -313,10 +365,7 @@ function parseActive(value: unknown): boolean | null {
 
 function parseShift(value: unknown): string {
   const text = normalizedAlias(String(value ?? '')).toUpperCase();
-  if (['A', '1', 'SHIFTA', 'صبح', 'الف', 'شیفتالف', 'شیفتصبح'].map((item) => normalizedAlias(item).toUpperCase()).includes(text)) return 'A';
-  if (['B', '2', 'SHIFTB', 'عصر', 'ظهر', 'ب', 'شیفتب', 'شیفتعصر'].map((item) => normalizedAlias(item).toUpperCase()).includes(text)) return 'B';
-  if (['C', '3', 'SHIFTC', 'شب', 'ج', 'شیفتج', 'شیفتشب'].map((item) => normalizedAlias(item).toUpperCase()).includes(text)) return 'C';
-  return '';
+  return ['A', 'B', 'C'].includes(text) ? text : '';
 }
 
 function mappedCell(row: unknown[], mapping: VehicleImportMapping, key: VehicleImportField): unknown {
@@ -324,27 +373,54 @@ function mappedCell(row: unknown[], mapping: VehicleImportMapping, key: VehicleI
   return index === undefined ? '' : row[index] ?? '';
 }
 
-function combinedPlate(row: unknown[], mapping: VehicleImportMapping): Plate | null {
-  const full = cellText(mappedCell(row, mapping, 'plate'));
-  const leftDigits = persianDigits(cellText(mappedCell(row, mapping, 'plateLeft'))).replace(/\D/g, '');
-  const left = leftDigits ? leftDigits.padStart(2, '0') : '';
-  const letter = cellText(mappedCell(row, mapping, 'plateLetter'));
-  const rightDigits = persianDigits(cellText(mappedCell(row, mapping, 'plateRight'))).replace(/\D/g, '');
-  const right = rightDigits ? rightDigits.padStart(3, '0') : '';
-  const regionDigits = persianDigits(cellText(mappedCell(row, mapping, 'plateRegion'))).replace(/\D/g, '');
-  const region = regionDigits ? regionDigits.padStart(2, '0') : '';
-  if (full) {
-    const normalizedFull = persianDigits(full);
-    const hasIranRegion = /(?:ایران|iran)\s*\d{2}\s*$/i.test(normalizedFull);
-    const hasSeparateRegion = /\d{2}\s*[^\s\d]+\s*\d{3}[\s/-]+\d{2}\s*$/.test(normalizedFull);
-    if (hasIranRegion || hasSeparateRegion || /^\d{2}$/.test(region)) {
-      const withRegion = hasIranRegion || hasSeparateRegion ? full : `${full} ایران ${region}`;
-      const parsed = parseImportedPlate(withRegion);
-      if (parsed) return parsed;
-    }
+function cleanPlateText(value: unknown): string {
+  return persianDigits(cellText(value))
+    .normalize('NFKC')
+    .replace(/[\u200b-\u200f\u2060\ufeff\u00ad]/g, '')
+    .replace(/[يى]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function parseVehicleImportPlateText(value: unknown, separateRegion = ''): Plate | null {
+  const normalized = cleanPlateText(value);
+  if (!normalized) return null;
+  const regionDigits = persianDigits(separateRegion).replace(/\D/g, '');
+  const region = regionDigits.length <= 2 ? regionDigits.padStart(2, '0') : '';
+  const explicit = parseImportedPlate(normalized) || (region ? parseImportedPlate(`${normalized} ایران ${region}`) : null);
+  if (explicit) return explicit;
+
+  let digits = normalized.replace(/[^\d]/g, '');
+  if (typeof value === 'number' && /^\d{6}$/.test(digits)) digits = `0${digits}`;
+  if (/^\d{7}$/.test(digits)) {
+    return parseImportedPlate(`${digits.slice(0, 2)} ع ${digits.slice(2, 5)} ایران ${digits.slice(5, 7)}`);
   }
-  if (/^\d{2}$/.test(left) && letter && /^\d{3}$/.test(right) && /^\d{2}$/.test(region)) {
-    return parseImportedPlate(`${left} ${letter.replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').trim()} ${right} ایران ${region}`);
+  if (/^\d{5}$/.test(digits) && /^\d{2}$/.test(region)) {
+    return parseImportedPlate(`${digits.slice(0, 2)} ع ${digits.slice(2, 5)} ایران ${region}`);
+  }
+  return null;
+}
+
+export function formatVehicleImportPlate(plate: Plate | null): string {
+  return plate ? `${plate.left} ${plate.letter} ${plate.right} ${plate.region}` : '';
+}
+
+function combinedPlate(row: unknown[], mapping: VehicleImportMapping): Plate | null {
+  const full = mappedCell(row, mapping, 'plate');
+  const regionDigits = persianDigits(cellText(mappedCell(row, mapping, 'plateRegion'))).replace(/\D/g, '');
+  const region = regionDigits.length <= 2 && regionDigits ? regionDigits.padStart(2, '0') : '';
+  if (full !== '' && full !== null && full !== undefined) {
+    const parsed = parseVehicleImportPlateText(full, region);
+    if (parsed) return parsed;
+  }
+  const leftDigits = persianDigits(cellText(mappedCell(row, mapping, 'plateLeft'))).replace(/\D/g, '');
+  const left = leftDigits.length <= 2 && leftDigits ? leftDigits.padStart(2, '0') : '';
+  const letter = cleanPlateText(mappedCell(row, mapping, 'plateLetter')) || 'ع';
+  const rightDigits = persianDigits(cellText(mappedCell(row, mapping, 'plateRight'))).replace(/\D/g, '');
+  const right = rightDigits.length <= 3 && rightDigits ? rightDigits.padStart(3, '0') : '';
+  if (/^\d{2}$/.test(left) && /^\d{3}$/.test(right) && /^\d{2}$/.test(region)) {
+    return parseImportedPlate(`${left} ${letter} ${right} ایران ${region}`);
   }
   return null;
 }
@@ -371,7 +447,8 @@ export function buildVehicleImportCandidates(
     const inspectionTime = parseTimeCell(inspectionTimeCell);
     const inspectionFields: VehicleImportField[] = [
       'inspectedAt', 'inspectionTime', 'camera', 'gps', 'fireExtinguisher', 'lights', 'shift',
-      'recordingStart', 'recordingEnd', 'inspectorName', 'inspectionType', 'reason', 'inspectionNotes',
+      'recordingStart', 'recordingStartTime', 'recordingEnd', 'recordingEndTime',
+      'inspectorName', 'inspectionType', 'reason', 'inspectionNotes',
     ];
     const hasInspectionData = inspectionFields.some((field) => cellText(mappedCell(row, mapping, field)) !== '');
     let inspection: VehicleImportCandidate['inspection'] = null;
@@ -380,36 +457,61 @@ export function buildVehicleImportCandidates(
       if (cellText(inspectionTimeCell) && !inspectionTime) inspectionErrors.push('ساعت بازرسی معتبر نیست.');
       const inspectedDate = inspectedAt
         ? (inspectionTime
-          ? buildDateParts(inspectedAt.date.getFullYear(), inspectedAt.date.getMonth() + 1, inspectedAt.date.getDate(), inspectionTime.hour, inspectionTime.minute, inspectionTime.second)
+          ? buildDateParts(inspectedAt.date.getFullYear(), inspectedAt.date.getMonth() + 1, inspectedAt.date.getDate(), inspectionTime.hour, inspectionTime.minute, inspectionTime.second, true)
           : inspectedAt)
         : null;
       if (inspectedAt && inspectionTime && !inspectedDate) inspectionErrors.push('ساعت بازرسی خارج از محدوده معتبر است.');
-      const recordingStart = parseDateCell(mappedCell(row, mapping, 'recordingStart'))?.dateKey || '';
-      const recordingEnd = parseDateCell(mappedCell(row, mapping, 'recordingEnd'))?.dateKey || '';
-      if (!recordingStart || !recordingEnd) inspectionErrors.push('برای ثبت سابقه، ستون‌های شروع و پایان بازه ضبط باید در فایل موجود باشند.');
+
+      const recordingStartCell = mappedCell(row, mapping, 'recordingStart');
+      const recordingEndCell = mappedCell(row, mapping, 'recordingEnd');
+      const recordingStartDate = parseDateCell(recordingStartCell);
+      const recordingEndDate = parseDateCell(recordingEndCell);
+      const recordingStartTimeCell = mappedCell(row, mapping, 'recordingStartTime');
+      const recordingEndTimeCell = mappedCell(row, mapping, 'recordingEndTime');
+      const recordingStartTimeParsedFromCell = mapping.recordingStartTime === mapping.recordingStart
+        ? (recordingStartDate?.hasTime ? parseTimeCell(recordingStartTimeCell) : null)
+        : parseTimeCell(recordingStartTimeCell);
+      const recordingEndTimeParsedFromCell = mapping.recordingEndTime === mapping.recordingEnd
+        ? (recordingEndDate?.hasTime ? parseTimeCell(recordingEndTimeCell) : null)
+        : parseTimeCell(recordingEndTimeCell);
+      const recordingStartTimeParsed = recordingStartTimeParsedFromCell || (recordingStartDate?.hasTime ? timeFromDate(recordingStartDate.date) : null);
+      const recordingEndTimeParsed = recordingEndTimeParsedFromCell || (recordingEndDate?.hasTime ? timeFromDate(recordingEndDate.date) : null);
+      const recordingStartTime = recordingStartTimeParsed ? formatTime(recordingStartTimeParsed) : '';
+      const recordingEndTime = recordingEndTimeParsed ? formatTime(recordingEndTimeParsed) : '';
+      const recordingStart = recordingStartDate?.dateKey || '';
+      const recordingEnd = recordingEndDate?.dateKey || '';
+      if (cellText(recordingStartCell) && !recordingStartDate) inspectionErrors.push('تاریخ شروع ضبط معتبر نیست.');
+      if (cellText(recordingEndCell) && !recordingEndDate) inspectionErrors.push('تاریخ پایان ضبط معتبر نیست.');
+      if (mapping.recordingStartTime !== mapping.recordingStart && cellText(recordingStartTimeCell) && !recordingStartTimeParsedFromCell) inspectionErrors.push('ساعت شروع ضبط معتبر نیست.');
+      if (mapping.recordingEndTime !== mapping.recordingEnd && cellText(recordingEndTimeCell) && !recordingEndTimeParsedFromCell) inspectionErrors.push('ساعت پایان ضبط معتبر نیست.');
+      if (!recordingStart || !recordingEnd || !recordingStartTime || !recordingEndTime) {
+        inspectionErrors.push('بازه ضبط باید تاریخ و ساعت شروع و پایان کامل داشته باشد.');
+      } else if (`${recordingStart} ${recordingStartTime}` > `${recordingEnd} ${recordingEndTime}`) {
+        inspectionErrors.push('زمان شروع ضبط نمی‌تواند بعد از زمان پایان باشد.');
+      }
+
       const shift = parseShift(mappedCell(row, mapping, 'shift'));
-      if (!shift) inspectionErrors.push('شیفت بازرسی از فایل قابل تشخیص نیست.');
+      if (!shift) inspectionErrors.push('شیفت بازرسی از فایل قابل تشخیص نیست؛ فقط A، B یا C پذیرفته می‌شود.');
       const cameraRaw = mappedCell(row, mapping, 'camera');
+      const gpsRaw = mappedCell(row, mapping, 'gps');
       const extinguisherRaw = mappedCell(row, mapping, 'fireExtinguisher');
       const lightsRaw = mappedCell(row, mapping, 'lights');
-      if (!cellText(cameraRaw) || !cellText(extinguisherRaw) || !cellText(lightsRaw)) {
-        warnings.push('یک یا چند وضعیت تجهیز در فایل خالی است؛ مقدار «نامشخص» برای آن ثبت می‌شود.');
-      }
-      if ((cellText(cameraRaw) && parseStatus(cameraRaw) === 'na') ||
-          (cellText(extinguisherRaw) && parseStatus(extinguisherRaw) === 'na') ||
-          (cellText(lightsRaw) && parseStatus(lightsRaw) === 'na')) {
-        warnings.push('حداقل یک وضعیت تجهیز با مقادیر شناخته‌شده تطبیق ندارد و به‌صورت «نامشخص» پیش‌نمایش می‌شود.');
+      const statuses = [cameraRaw, gpsRaw, extinguisherRaw, lightsRaw].map(parseStatus);
+      if (statuses.includes('na')) {
+        warnings.push('وضعیت یک یا چند تجهیز خالی یا نامشخص است؛ مقدار «نامشخص» ثبت می‌شود.');
       }
       const typeText = normalizedHeader(mappedCell(row, mapping, 'inspectionType'));
       inspection = {
         inspectedAt: inspectedDate?.iso || '',
         camera: parseStatus(cameraRaw),
-        gps: parseStatus(mappedCell(row, mapping, 'gps')),
+        gps: parseStatus(gpsRaw),
         fireExtinguisher: parseStatus(extinguisherRaw),
         lights: parseStatus(lightsRaw),
         shift,
         recordingStart,
+        recordingStartTime,
         recordingEnd,
+        recordingEndTime,
         inspectorName: cellText(mappedCell(row, mapping, 'inspectorName')).slice(0, 160),
         type: typeText.includes('فوق') || typeText.includes('early') ? 'early' : 'regular',
         reason: cellText(mappedCell(row, mapping, 'reason')).slice(0, 2000),
@@ -419,6 +521,7 @@ export function buildVehicleImportCandidates(
 
     output.push({
       rowNumber: index + 1,
+      candidateId: `row:${index + 1}`,
       plate,
       vehicle: {
         driverName: cellText(mappedCell(row, mapping, 'driverName')).slice(0, 160),
@@ -496,7 +599,7 @@ function headerRowScore(rows: unknown[][], index: number): number {
     if (matchingColumns(headers, field.key).length) recognized += 1;
   }
   const hasFullPlate = matchingColumns(headers, 'plate').length > 0;
-  const hasSplitPlate = ['plateLeft', 'plateLetter', 'plateRight', 'plateRegion']
+  const hasSplitPlate = ['plateLeft', 'plateRight', 'plateRegion']
     .every((field) => matchingColumns(headers, field as VehicleImportField).length > 0);
   return recognized + (hasFullPlate || hasSplitPlate ? 8 : 0);
 }
@@ -509,7 +612,7 @@ function plateColumn(headers: unknown[], clarification?: number): number | undef
   if (clarification !== undefined) return clarification;
   const matches = matchingColumns(headers, 'plate');
   if (matches.length) return matches[0].column;
-  const split = ['plateLeft', 'plateLetter', 'plateRight', 'plateRegion'] as const;
+  const split = ['plateLeft', 'plateRight', 'plateRegion'] as const;
   if (split.every((field) => matchingColumns(headers, field).length)) return undefined;
   return undefined;
 }
@@ -573,7 +676,8 @@ function plateKeyForImport(plate: Plate | null): string {
 
 function hasInspectionEvidence(headers: unknown[]): boolean {
   return (['inspectionTime', 'camera', 'gps', 'fireExtinguisher', 'lights', 'shift',
-    'recordingStart', 'recordingEnd', 'inspectorName', 'inspectionType', 'reason', 'inspectionNotes'] as VehicleImportField[])
+    'recordingStart', 'recordingStartTime', 'recordingEnd', 'recordingEndTime',
+    'inspectorName', 'inspectionType', 'reason', 'inspectionNotes'] as VehicleImportField[])
     .some((field) => matchingColumns(headers, field).length > 0);
 }
 
@@ -603,7 +707,7 @@ export function analyzeVehicleWorkbook(
     const headers = sheet.rows[headerRow] || [];
     const sheetClarifications = clarifications[sheet.name] || {};
     const plateMatches = matchingColumns(headers, 'plate');
-    const splitPlate = (['plateLeft', 'plateLetter', 'plateRight', 'plateRegion'] as const)
+    const splitPlate = (['plateLeft', 'plateRight', 'plateRegion'] as const)
       .every((field) => matchingColumns(headers, field).length > 0);
     const hasVehicleFields = (['driverName', 'ownerName', 'cameraAsset', 'gpsAsset', 'active', 'vehicleNotes'] as VehicleImportField[])
       .some((field) => matchingColumns(headers, field).length > 0);
@@ -667,6 +771,7 @@ export function analyzeVehicleWorkbook(
         const parsed = buildVehicleImportCandidates([headers, row], 0, mapping)[0];
         if (!parsed) continue;
         parsed.rowNumber = rowIndex + 1;
+        parsed.candidateId = `${sheet.name}:${rowIndex + 1}:${dateColumn ?? 'row'}`;
         parsed.source = `${sheet.name} — ردیف ${rowIndex + 1}`;
         if (parsed.inspection?.inspectedAt) sheetInspectionCount += 1;
         candidates.push(parsed);

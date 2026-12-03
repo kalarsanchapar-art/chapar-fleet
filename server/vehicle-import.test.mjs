@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inspectionFingerprint, normalizeCandidate, normalizePlate } from './vehicle-import.mjs';
+import { createImportPlan, inspectionFingerprint, normalizeCandidate, normalizePlate } from './vehicle-import.mjs';
 
 test('normalizePlate converts Persian digits and keeps the four canonical plate segments', () => {
   assert.deepEqual(normalizePlate({ left: '۷۲', letter: 'س', right: '۵۷۷', region: '۳۰' }), {
@@ -51,4 +51,65 @@ test('inspection fingerprints include vehicle, timestamp, statuses, shift and re
   };
   assert.equal(inspectionFingerprint('vehicle-1', base), inspectionFingerprint('vehicle-1', { ...base }));
   assert.notEqual(inspectionFingerprint('vehicle-1', base), inspectionFingerprint('vehicle-2', base));
+});
+
+
+
+test('strict import normalizes start and end recording times and flags missing timestamps', () => {
+  const base = {
+    rowNumber: 7,
+    candidateId: 'Sheet1:7:row',
+    plate: { left: '72', letter: 'س', right: '577', region: '30' },
+    inspection: {
+      inspectedAt: '2024-01-01T08:00:00.000Z',
+      camera: 'na', gps: 'na', fireExtinguisher: 'ok', lights: 'ok', shift: 'B',
+      recordingStart: '2023-12-31', recordingStartTime: '08:15',
+      recordingEnd: '2024-01-01', recordingEndTime: '16:45:30',
+    },
+  };
+  const valid = normalizeCandidate(base, 0, { requireRecordingTimes: true });
+  assert.equal(valid.inspection.recordingStartTime, '08:15:00');
+  assert.equal(valid.inspection.recordingEndTime, '16:45:30');
+  assert.equal(valid.inspectionErrors.length, 0);
+
+  const incomplete = normalizeCandidate({
+    ...base,
+    inspection: { ...base.inspection, recordingStartTime: '' },
+  }, 0, { requireRecordingTimes: true });
+  assert.ok(incomplete.inspectionErrors.some((error) => error.includes('ساعت شروع و پایان ضبط')));
+});
+
+test('existing-only import never creates unknown vehicles and uses database driver details', () => {
+  const actor = { id: 'admin-1', fullName: 'مدیر' };
+  const candidate = normalizeCandidate({
+    candidateId: 'Inspections:12:row',
+    rowNumber: 12,
+    plate: { left: '81', letter: 'ع', right: '262', region: '36' },
+    vehicle: { driverName: 'راننده فایل', cameraAsset: 'FILE-CAM' },
+  }, 0);
+  const unknownPlan = createImportPlan([candidate], [], [], new Map(), actor, { existingVehiclesOnly: true });
+  assert.equal(unknownPlan.vehicleCreates.length, 0);
+  assert.equal(unknownPlan.rows[0].vehicleAction, 'unknown');
+  assert.equal(unknownPlan.summary.unknownPlates, 1);
+
+  const dbVehicle = {
+    id: 'vehicle-1', plate_left: '81', plate_letter: 'ع', plate_right: '262', plate_region: '36',
+    driver_name: 'راننده دیتابیس', owner_name: 'چاپار', camera_asset: 'DB-CAM', gps_asset: 'DB-GPS',
+    active: 1, notes: '', archived_at: null,
+  };
+  const matchedPlan = createImportPlan([candidate], [dbVehicle], [], new Map(), actor, { existingVehiclesOnly: true });
+  assert.equal(matchedPlan.vehicleCreates.length, 0);
+  assert.equal(matchedPlan.rows[0].vehicleAction, 'existing');
+  assert.equal(matchedPlan.rows[0].driverName, 'راننده دیتابیس');
+  assert.equal(matchedPlan.rows[0].cameraAsset, 'DB-CAM');
+  assert.equal(matchedPlan.rows[0].gpsAsset, 'DB-GPS');
+});
+
+test('inspection fingerprints distinguish recording time changes', () => {
+  const base = {
+    inspectedAt: '2024-01-01T08:00:00.000Z', shift: 'A', camera: 'ok', fireExtinguisher: 'ok', lights: 'ok',
+    recordingStart: '2023-12-31', recordingStartTime: '08:00:00',
+    recordingEnd: '2024-01-01', recordingEndTime: '16:00:00',
+  };
+  assert.notEqual(inspectionFingerprint('vehicle-1', base), inspectionFingerprint('vehicle-1', { ...base, recordingStartTime: '08:01:00' }));
 });

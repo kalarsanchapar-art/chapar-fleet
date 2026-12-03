@@ -31,6 +31,8 @@ const COLUMNS = [
   ['inspections', 'deleted_at', 'DATETIME NULL'],
   ['inspections', 'deleted_by_id', 'VARCHAR(64) NULL'],
   ['inspections', 'deleted_by_name', 'VARCHAR(160) NULL'],
+  ['inspections', 'recording_start_time', 'TIME NULL'],
+  ['inspections', 'recording_end_time', 'TIME NULL'],
   // اطلاعات افزایشی حراست؛ رکوردهای قدیمی با مقادیر پیش‌فرض و بدون حذف داده حفظ می‌شوند.
   ['security_gate_events', 'shift_id', 'VARCHAR(64) NULL'],
   ['security_gate_events', 'source', "VARCHAR(120) NOT NULL DEFAULT ''"],

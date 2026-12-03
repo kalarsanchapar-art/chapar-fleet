@@ -51,14 +51,23 @@ function validDateKey(value) {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text ? text : '';
 }
 
+function validTimeKey(value) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  const match = text.match(/^(\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (!match || Number(match[1]) > 23 || Number(match[2]) > 59 || Number(match[3] || 0) > 59) return '';
+  return `${match[1]}:${match[2]}:${match[3] || '00'}`;
+}
+
 function validIsoDateTime(value) {
   const date = new Date(String(value || ''));
   return Number.isNaN(date.getTime()) ? '' : date.toISOString();
 }
 
-function normalizeCandidate(input, index) {
+function normalizeCandidate(input, index, { requireRecordingTimes = false } = {}) {
   const rowNumber = Math.max(1, Number.parseInt(String(input?.rowNumber || index + 2), 10) || index + 2);
   const source = cleanText(input?.source, 180);
+  const candidateId = cleanText(input?.candidateId, 180) || `row:${rowNumber}`;
   const plate = normalizePlate(input?.plate);
   const vehicleInput = input?.vehicle && typeof input.vehicle === 'object' ? input.vehicle : {};
   const vehicle = {
@@ -79,7 +88,9 @@ function normalizeCandidate(input, index) {
     const source = input.inspection;
     const inspectedAt = validIsoDateTime(source.inspectedAt);
     const recordingStart = validDateKey(source.recordingStart);
+    const recordingStartTime = validTimeKey(source.recordingStartTime);
     const recordingEnd = validDateKey(source.recordingEnd);
+    const recordingEndTime = validTimeKey(source.recordingEndTime);
     const shift = cleanText(source.shift, 8).toUpperCase();
     const inspectionStatus = (key) => {
       const status = cleanText(source[key], 16).toLowerCase();
@@ -99,8 +110,15 @@ function normalizeCandidate(input, index) {
     if (!statuses.camera || !statuses.fireExtinguisher || !statuses.lights) {
       inspectionErrors.push('وضعیت دوربین، کپسول و چراغ‌ها معتبر نیست.');
     }
-    if (!recordingStart || !recordingEnd || recordingStart > recordingEnd) {
+    if ((source.recordingStartTime && !recordingStartTime) || (source.recordingEndTime && !recordingEndTime)) {
+      inspectionErrors.push('ساعت شروع یا پایان ضبط معتبر نیست.');
+    }
+    if (!recordingStart || !recordingEnd || recordingStart > recordingEnd ||
+        (recordingStart === recordingEnd && recordingStartTime && recordingEndTime && recordingStartTime > recordingEndTime)) {
       inspectionErrors.push('بازه شروع و پایان ضبط معتبر و کامل نیست.');
+    }
+    if (requireRecordingTimes && (!recordingStartTime || !recordingEndTime)) {
+      inspectionErrors.push('برای این درون‌ریزی، ساعت شروع و پایان ضبط هر دو الزامی است.');
     }
     inspection = {
       inspectedAt,
@@ -110,7 +128,9 @@ function normalizeCandidate(input, index) {
       lights: statuses.lights || 'na',
       shift,
       recordingStart,
+      recordingStartTime,
       recordingEnd,
+      recordingEndTime,
       inspectorName: cleanText(source.inspectorName, 160),
       type: source.type === 'early' ? 'early' : 'regular',
       reason: cleanText(source.reason, 2000),
@@ -118,7 +138,7 @@ function normalizeCandidate(input, index) {
     };
   }
 
-  return { rowNumber, source, plate, vehicle, inspection, vehicleErrors, inspectionErrors, warnings };
+  return { rowNumber, source, candidateId, plate, vehicle, inspection, vehicleErrors, inspectionErrors, warnings };
 }
 
 function plateKey(plate) {
@@ -151,10 +171,13 @@ function inspectionFingerprint(vehicleId, inspection) {
     stamp,
     inspection.shift || '',
     inspection.camera || '',
+    inspection.gps || '',
     inspection.fireExtinguisher || inspection.fire_extinguisher || '',
     inspection.lights || '',
     String(inspection.recordingStart || inspection.recording_start || '').slice(0, 10),
+    String(inspection.recordingStartTime || inspection.recording_start_time || '').slice(0, 8),
     String(inspection.recordingEnd || inspection.recording_end || '').slice(0, 10),
+    String(inspection.recordingEndTime || inspection.recording_end_time || '').slice(0, 8),
   ].join('|');
 }
 
@@ -202,7 +225,7 @@ function databaseVehicleValue(row, key) {
   return key === 'active' ? Boolean(row.active) : String(row[columns[key]] || '');
 }
 
-function createImportPlan(candidates, dbVehicles, dbInspections, plannedVehicleIds, actor) {
+export function createImportPlan(candidates, dbVehicles, dbInspections, plannedVehicleIds, actor, { existingVehiclesOnly = false } = {}) {
   const vehiclesByPlate = new Map();
   for (const vehicle of dbVehicles) {
     const key = plateKey({ left: vehicle.plate_left, letter: vehicle.plate_letter, right: vehicle.plate_right, region: vehicle.plate_region });
@@ -263,6 +286,15 @@ function createImportPlan(candidates, dbVehicles, dbInspections, plannedVehicleI
         existing,
         vehicleValues,
         groupWarnings: [...groupWarnings, ...conflicts],
+      });
+      continue;
+    }
+    if (existingVehiclesOnly) {
+      groupPlans.set(key, {
+        action: 'unknown',
+        vehicleId: '',
+        vehicleValues,
+        groupWarnings: [...groupWarnings, 'خودرویی با این چهار جزء دقیق پلاک در ناوگان موجود پیدا نشد؛ خودرو به‌صورت خودکار ساخته نمی‌شود.'],
       });
       continue;
     }
@@ -339,18 +371,20 @@ function createImportPlan(candidates, dbVehicles, dbInspections, plannedVehicleI
       warnings.push(...group.groupWarnings);
       if (group.action === 'blocked') errors.push(...group.groupWarnings.filter((item) => item.startsWith('برای خودروی جدید') || item.startsWith('خودروی جدید به علت')));
       if (group.action === 'ambiguous') errors.push('پلاک با چند خودرو در دیتابیس تطبیق دارد.');
+      if (group.action === 'unknown') errors.push('پلاک دقیقاً با خودروی موجودی تطبیق ندارد؛ خودرو ساخته نمی‌شود.');
     }
 
     let inspectionAction = candidate.inspection ? 'blocked' : 'none';
     let inspectionSummary = '';
     if (candidate.inspection) {
       const inspectionErrors = [...candidate.inspectionErrors];
-      if (!vehicleId || ['blocked', 'ambiguous'].includes(group?.action)) inspectionErrors.push('بازرسی به خودروی معتبر قابل اتصال نیست.');
+      if (!vehicleId || ['blocked', 'ambiguous', 'unknown'].includes(group?.action)) inspectionErrors.push('بازرسی به خودروی معتبر قابل اتصال نیست.');
       const inspection = candidate.inspection;
       if (inspection.inspectedAt && inspection.inspectedAt > new Date().toISOString()) inspectionErrors.push('تاریخ بازرسی در آینده قرار دارد.');
       if (!inspection.inspectedAt || !SHIFT_VALUES.has(inspection.shift) || !inspection.recordingStart || !inspection.recordingEnd ||
-          inspection.recordingStart > inspection.recordingEnd || !STATUS_VALUES.has(inspection.camera) ||
-          !STATUS_VALUES.has(inspection.fireExtinguisher) || !STATUS_VALUES.has(inspection.lights)) {
+          inspection.recordingStart > inspection.recordingEnd ||
+          (inspection.recordingStart === inspection.recordingEnd && inspection.recordingStartTime && inspection.recordingEndTime && inspection.recordingStartTime > inspection.recordingEndTime) ||
+          !STATUS_VALUES.has(inspection.camera) || !STATUS_VALUES.has(inspection.fireExtinguisher) || !STATUS_VALUES.has(inspection.lights)) {
         if (!inspectionErrors.length) inspectionErrors.push('اطلاعات ضروری بازرسی کامل نیست.');
       }
       if (inspectionErrors.length === 0) {
@@ -376,14 +410,18 @@ function createImportPlan(candidates, dbVehicles, dbInspections, plannedVehicleI
             plateSnapshot: vehicleRow
               ? `${vehicleRow.plate_left} ${vehicleRow.plate_letter} ${vehicleRow.plate_right} — ایران ${vehicleRow.plate_region}`
               : plateDisplay(plate),
-            driverSnapshot: candidate.vehicle.driverName || vehicleRow?.driver_name || vehicleValues.driverName || '',
+            driverSnapshot: existingVehiclesOnly
+              ? vehicleRow?.driver_name || ''
+              : candidate.vehicle.driverName || vehicleRow?.driver_name || vehicleValues.driverName || '',
             camera: inspection.camera,
             gps: inspection.gps,
             fireExtinguisher: inspection.fireExtinguisher,
             lights: inspection.lights,
             shift: inspection.shift,
             recordingStart: inspection.recordingStart,
+            recordingStartTime: inspection.recordingStartTime || null,
             recordingEnd: inspection.recordingEnd,
+            recordingEndTime: inspection.recordingEndTime || null,
             inspectedAt: inspection.inspectedAt,
             inspectorId: actor.id,
             inspectorName: inspection.inspectorName || actor.fullName,
@@ -418,9 +456,23 @@ function createImportPlan(candidates, dbVehicles, dbInspections, plannedVehicleI
     publicRows.push({
       rowNumber: candidate.rowNumber,
       source: candidate.source,
+      candidateId: candidate.candidateId,
       plate: candidate.plate ? plateDisplay(candidate.plate) : 'پلاک نامعتبر',
-      driverName: candidate.vehicle.driverName || group?.vehicleValues?.driverName || group?.existing?.driver_name || '',
-      ownerName: candidate.vehicle.ownerName || group?.vehicleValues?.ownerName || group?.existing?.owner_name || '',
+      driverName: existingVehiclesOnly
+        ? group?.existing?.driver_name || ''
+        : candidate.vehicle.driverName || group?.vehicleValues?.driverName || group?.existing?.driver_name || '',
+      ownerName: existingVehiclesOnly
+        ? group?.existing?.owner_name || ''
+        : candidate.vehicle.ownerName || group?.vehicleValues?.ownerName || group?.existing?.owner_name || '',
+      cameraAsset: existingVehiclesOnly ? group?.existing?.camera_asset || '' : candidate.vehicle.cameraAsset || group?.existing?.camera_asset || '',
+      gpsAsset: existingVehiclesOnly ? group?.existing?.gps_asset || '' : candidate.vehicle.gpsAsset || group?.existing?.gps_asset || '',
+      vehicleActive: existingVehiclesOnly
+        ? group?.existing ? Boolean(group.existing.active) : null
+        : candidate.vehicle.active ?? (group?.existing ? Boolean(group.existing.active) : null),
+      vehicleNotes: existingVehiclesOnly
+        ? group?.existing?.notes || ''
+        : candidate.vehicle.notes || group?.vehicleValues?.notes || group?.existing?.notes || '',
+      inspection: candidate.inspection,
       vehicleAction,
       vehicleId,
       inspectionAction,
@@ -433,8 +485,16 @@ function createImportPlan(candidates, dbVehicles, dbInspections, plannedVehicleI
 
   const summary = {
     totalRows: candidates.length,
+    importableRows: publicRows.filter((row) => row.inspectionAction === 'create' || (row.vehicleAction === 'create' && row.inspectionAction === 'none')).length,
     newVehicles: vehicleCreates.length,
     matchedVehicles,
+    unknownPlates: publicRows.filter((row) => row.vehicleAction === 'unknown').length,
+    invalidDates: candidates.filter((candidate) => candidate.inspectionErrors.some((error) => error.includes('تاریخ'))).length,
+    invalidShifts: candidates.filter((candidate) => candidate.inspectionErrors.some((error) => error.includes('شیفت'))).length,
+    incompleteRecordingRanges: candidates.filter((candidate) => candidate.inspectionErrors.some((error) => error.includes('ضبط') && /(بازه|ساعت|زمان)/.test(error))).length,
+    unknownEquipment: candidates.filter((candidate) => candidate.inspection &&
+      ['camera', 'gps', 'fireExtinguisher', 'lights'].some((key) => candidate.inspection[key] === 'na')).length,
+    manualReview: publicRows.filter((row) => row.errors.length > 0 || row.warnings.length > 0).length,
     newInspections: plannedInspections.length,
     duplicateInspections,
     blockedInspections,
@@ -444,11 +504,11 @@ function createImportPlan(candidates, dbVehicles, dbInspections, plannedVehicleI
   return { rows: publicRows, vehicleCreates, inspections: plannedInspections, summary };
 }
 
-async function buildPlan(executor, candidates, plannedVehicleIds, actor, lock = false) {
+async function buildPlan(executor, candidates, plannedVehicleIds, actor, lock = false, options = {}) {
   const vehicles = await loadVehicles(executor, candidates, lock);
   const validIds = vehicles.map((row) => row.id);
   const inspections = await loadInspections(executor, validIds, lock);
-  return createImportPlan(candidates, vehicles, inspections, plannedVehicleIds, actor);
+  return createImportPlan(candidates, vehicles, inspections, plannedVehicleIds, actor, options);
 }
 
 function signature(plan) {
@@ -459,6 +519,11 @@ function signature(plan) {
       row.plate,
       row.vehicleAction,
       row.vehicleId,
+      row.driverName,
+      row.ownerName,
+      row.cameraAsset,
+      row.gpsAsset,
+      row.inspection,
       row.inspectionAction,
       row.errors,
       row.warnings,
@@ -475,13 +540,16 @@ function removeExpiredPreviews() {
   }
 }
 
-export async function createVehicleImportPreview(inputRows, actor, fileName = '') {
+export async function createVehicleImportPreview(inputRows, actor, fileName = '', options = {}) {
   if (!Array.isArray(inputRows) || inputRows.length === 0) throw new Error('فایل هیچ ردیفی برای پیش‌نمایش ندارد.');
   if (inputRows.length > MAX_IMPORT_ROWS) throw new Error(`حداکثر ${MAX_IMPORT_ROWS} ردیف در هر مرحله قابل پیش‌نمایش است.`);
-  const candidates = inputRows.map(normalizeCandidate);
+  const normalizedOptions = { existingVehiclesOnly: options.existingVehiclesOnly === true };
+  const candidates = inputRows.map((candidate, index) => normalizeCandidate(candidate, index, {
+    requireRecordingTimes: normalizedOptions.existingVehiclesOnly,
+  }));
   const plannedVehicleIds = new Map();
   removeExpiredPreviews();
-  const plan = await buildPlan({ query }, candidates, plannedVehicleIds, actor);
+  const plan = await buildPlan({ query }, candidates, plannedVehicleIds, actor, false, normalizedOptions);
   for (const [id, batch] of previewBatches) {
     if (batch.actorId === actor.id) previewBatches.delete(id);
   }
@@ -493,6 +561,7 @@ export async function createVehicleImportPreview(inputRows, actor, fileName = ''
     actorId: actor.id,
     candidates,
     plannedVehicleIds,
+    existingVehiclesOnly: normalizedOptions.existingVehiclesOnly,
     fileName: cleanText(fileName, 180) || 'فایل اکسل',
     expiresAt,
     signature: signature(plan),
@@ -514,7 +583,9 @@ export async function confirmVehicleImport(importId, actor, auditReason) {
 
   batch.confirming = (async () => {
     const result = await withTransaction(async (tx) => {
-    const plan = await buildPlan(tx, batch.candidates, batch.plannedVehicleIds, actor, true);
+    const plan = await buildPlan(tx, batch.candidates, batch.plannedVehicleIds, actor, true, {
+      existingVehiclesOnly: batch.existingVehiclesOnly,
+    });
     if (signature(plan) !== batch.signature) {
       throw new Error('اطلاعات دیتابیس پس از پیش‌نمایش تغییر کرده است؛ برای جلوگیری از ثبت اشتباه، دوباره پیش‌نمایش بگیرید.');
     }
@@ -550,12 +621,13 @@ export async function confirmVehicleImport(importId, actor, auditReason) {
       await tx.run(
         `INSERT INTO inspections
           (id, vehicle_id, plate_snapshot, driver_snapshot, camera, gps, fire_extinguisher, lights,
-           shift, recording_start, recording_end, inspected_at, inspector_id, inspector_name,
-           type, reason, notes, result, created_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+           shift, recording_start, recording_start_time, recording_end, recording_end_time,
+           inspected_at, inspector_id, inspector_name, type, reason, notes, result, created_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [inspection.id, inspection.vehicleId, inspection.plateSnapshot, inspection.driverSnapshot,
           inspection.camera, inspection.gps, inspection.fireExtinguisher, inspection.lights, inspection.shift,
-          inspection.recordingStart, inspection.recordingEnd, sqlDateTime(inspection.inspectedAt), actor.id,
+          inspection.recordingStart, inspection.recordingStartTime, inspection.recordingEnd, inspection.recordingEndTime,
+          sqlDateTime(inspection.inspectedAt), actor.id,
           inspection.inspectorName, inspection.type, inspection.reason, inspection.notes, inspection.result, now],
       );
       await tx.run(
@@ -580,6 +652,7 @@ export async function confirmVehicleImport(importId, actor, auditReason) {
       duplicateInspectionsSkipped: plan.summary.duplicateInspections,
       blockedInspectionsSkipped: plan.summary.blockedInspections,
       blockedVehiclesSkipped: plan.summary.blockedVehicles,
+      unknownVehiclesSkipped: plan.summary.unknownPlates,
       discrepancies: plan.summary.discrepancies,
       importedRows: plan.rows.length,
     };

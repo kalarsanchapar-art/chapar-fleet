@@ -508,7 +508,9 @@ app.post(
   sensitiveActionLimiter,
   route(async (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
-    const preview = await createVehicleImportPreview(req.body?.rows, req.actor, req.body?.fileName);
+    const preview = await createVehicleImportPreview(req.body?.rows, req.actor, req.body?.fileName, {
+      existingVehiclesOnly: Boolean(req.body?.existingVehiclesOnly),
+    });
     res.json({ preview });
   }),
 );

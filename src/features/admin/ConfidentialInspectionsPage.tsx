@@ -34,7 +34,9 @@ interface EditForm {
   lights: EquipmentStatus;
   shift: 'A' | 'B' | 'C';
   recordingStart: string;
+  recordingStartTime: string;
   recordingEnd: string;
+  recordingEndTime: string;
   inspectedAt: string;
   type: 'regular' | 'early';
   reason: string;
@@ -52,7 +54,9 @@ function editFormFrom(item: Inspection): EditForm {
     lights: item.lights,
     shift: item.shift,
     recordingStart: String(item.recordingStart).slice(0, 10),
+    recordingStartTime: String(item.recordingStartTime || '').slice(0, 5),
     recordingEnd: String(item.recordingEnd).slice(0, 10),
+    recordingEndTime: String(item.recordingEndTime || '').slice(0, 5),
     inspectedAt: Number.isNaN(date.getTime()) ? '' : toDateTimeLocalValue(date),
     type: item.type,
     reason: item.reason || '',
@@ -386,8 +390,10 @@ export function ConfidentialInspectionsPage() {
               <Field label="ردیاب"><Select value={editForm.gps} onChange={(event) => setEditForm({ ...editForm, gps: event.target.value as EquipmentStatus })}>{EQUIPMENT_STATUSES.map((item) => <option key={item} value={item}>{statusLabel(item)}</option>)}</Select></Field>
               <Field label="کپسول آتش‌نشانی"><Select value={editForm.fireExtinguisher} onChange={(event) => setEditForm({ ...editForm, fireExtinguisher: event.target.value as EquipmentStatus })}>{EQUIPMENT_STATUSES.map((item) => <option key={item} value={item}>{statusLabel(item)}</option>)}</Select></Field>
               <Field label="چراغ‌ها"><Select value={editForm.lights} onChange={(event) => setEditForm({ ...editForm, lights: event.target.value as EquipmentStatus })}>{EQUIPMENT_STATUSES.map((item) => <option key={item} value={item}>{statusLabel(item)}</option>)}</Select></Field>
-              <Field label="شروع بازه ضبط"><Input type="date" value={editForm.recordingStart} onChange={(event) => setEditForm({ ...editForm, recordingStart: event.target.value })} /></Field>
-              <Field label="پایان بازه ضبط"><Input type="date" value={editForm.recordingEnd} onChange={(event) => setEditForm({ ...editForm, recordingEnd: event.target.value })} /></Field>
+              <Field label="تاریخ شروع ضبط"><Input type="date" value={editForm.recordingStart} onChange={(event) => setEditForm({ ...editForm, recordingStart: event.target.value })} /></Field>
+              <Field label="ساعت شروع ضبط"><Input type="time" value={editForm.recordingStartTime} onChange={(event) => setEditForm({ ...editForm, recordingStartTime: event.target.value })} /></Field>
+              <Field label="تاریخ پایان ضبط"><Input type="date" value={editForm.recordingEnd} onChange={(event) => setEditForm({ ...editForm, recordingEnd: event.target.value })} /></Field>
+              <Field label="ساعت پایان ضبط"><Input type="time" value={editForm.recordingEndTime} onChange={(event) => setEditForm({ ...editForm, recordingEndTime: event.target.value })} /></Field>
               <Field label="نوع بازرسی"><Select value={editForm.type} onChange={(event) => setEditForm({ ...editForm, type: event.target.value as EditForm['type'] })}><option value="regular">دوره‌ای</option><option value="early">فوق‌العاده</option></Select></Field>
               <Field label="دلیل بازرسی"><Textarea value={editForm.reason} onChange={(event) => setEditForm({ ...editForm, reason: event.target.value })} /></Field>
               <Field label="توضیحات"><Textarea value={editForm.notes} onChange={(event) => setEditForm({ ...editForm, notes: event.target.value })} /></Field>

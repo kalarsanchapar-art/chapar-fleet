@@ -26,6 +26,16 @@ function toSqlDate(key) {
   return String(key || '').slice(0, 10);
 }
 
+function toSqlTime(value) {
+  const text = String(value || '').trim();
+  if (!text) return null;
+  const match = text.match(/^(\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (!match || Number(match[1]) > 23 || Number(match[2]) > 59 || Number(match[3] || 0) > 59) {
+    throw new Error('ساعت ضبط معتبر نیست.');
+  }
+  return `${match[1]}:${match[2]}:${match[3] || '00'}`;
+}
+
 function bool(value) {
   return value ? 1 : 0;
 }
@@ -65,7 +75,9 @@ function mapInspection(row) {
     lights: row.lights,
     shift: row.shift,
     recordingStart: row.recording_start,
+    recordingStartTime: row.recording_start_time ? String(row.recording_start_time).slice(0, 8) : '',
     recordingEnd: row.recording_end,
+    recordingEndTime: row.recording_end_time ? String(row.recording_end_time).slice(0, 8) : '',
     inspectedAt: toIso(row.inspected_at),
     inspectorId: row.inspector_id,
     inspectorName: row.inspector_name,
@@ -380,8 +392,14 @@ export async function createInspection(payload, actor, { suppressActivityLog = f
   if (!payload.recordingStart || !payload.recordingEnd) {
     throw new Error('تاریخ شروع و پایان ضبط دوربین الزامی است.');
   }
-  if (toSqlDate(payload.recordingStart) > toSqlDate(payload.recordingEnd)) {
-    throw new Error('تاریخ شروع ضبط نمی‌تواند بعد از تاریخ پایان باشد.');
+  const recordingStartTime = toSqlTime(payload.recordingStartTime);
+  const recordingEndTime = toSqlTime(payload.recordingEndTime);
+  if (Boolean(recordingStartTime) !== Boolean(recordingEndTime)) {
+    throw new Error('ساعت شروع و پایان ضبط باید هر دو وارد شوند یا هر دو خالی باشند.');
+  }
+  if (toSqlDate(payload.recordingStart) > toSqlDate(payload.recordingEnd) ||
+      (toSqlDate(payload.recordingStart) === toSqlDate(payload.recordingEnd) && recordingStartTime && recordingStartTime > recordingEndTime)) {
+    throw new Error('زمان شروع ضبط نمی‌تواند بعد از زمان پایان باشد.');
   }
 
   const inspectedAt = payload.inspectedAt ? new Date(payload.inspectedAt) : new Date();
@@ -420,9 +438,9 @@ export async function createInspection(payload, actor, { suppressActivityLog = f
     await tx.run(
       `INSERT INTO inspections
         (id, vehicle_id, plate_snapshot, driver_snapshot, camera, gps, fire_extinguisher, lights,
-         shift, recording_start, recording_end, inspected_at, inspector_id, inspector_name,
-         type, reason, notes, result, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+         shift, recording_start, recording_start_time, recording_end, recording_end_time,
+         inspected_at, inspector_id, inspector_name, type, reason, notes, result, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
         payload.id,
         vehicle.id,
@@ -434,7 +452,9 @@ export async function createInspection(payload, actor, { suppressActivityLog = f
         payload.lights,
         payload.shift,
         toSqlDate(payload.recordingStart),
+        recordingStartTime,
         toSqlDate(payload.recordingEnd),
+        recordingEndTime,
         toSqlDateTime(inspectedAt.toISOString()),
         actor.id,
         actor.fullName,

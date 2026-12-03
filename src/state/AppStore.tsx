@@ -63,7 +63,9 @@ export interface NewInspectionInput {
   lights: EquipmentStatus;
   shift: Shift;
   recordingStart: string;
+  recordingStartTime?: string;
   recordingEnd: string;
+  recordingEndTime?: string;
   inspectedAt: string;
   reason: string;
   notes: string;

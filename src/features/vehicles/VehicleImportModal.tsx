@@ -5,9 +5,12 @@ import { Modal } from '../../components/ui/Modal';
 import { api } from '../../lib/api';
 import {
   analyzeVehicleWorkbook,
+  formatVehicleImportPlate,
+  parseVehicleImportPlateText,
   readVehicleWorkbook,
   type ParsedExcelWorkbook,
   type VehicleImportAnalysis,
+  type VehicleImportCandidate,
   type VehicleImportClarificationField,
   type VehicleImportClarifications,
   type VehicleImportPreview,
@@ -24,9 +27,12 @@ interface VehicleImportModalProps {
 interface ImportModalState {
   workbook: ParsedExcelWorkbook | null;
   analysis: VehicleImportAnalysis | null;
+  candidates: VehicleImportCandidate[];
   clarifications: VehicleImportClarifications;
   fileName: string;
   preview: VehicleImportPreview | null;
+  editingCandidateId: string;
+  hasUnsavedChanges: boolean;
   auditReason: string;
   currentPassword: string;
   error: string;
@@ -39,6 +45,7 @@ const ACTION_LABELS: Record<string, string> = {
   archived: 'خودروی بایگانی‌شده',
   blocked: 'ثبت خودرو مسدود',
   ambiguous: 'پلاک مبهم',
+  unknown: 'خودروی ناشناخته؛ بدون ساخت',
   duplicate: 'بازرسی تکراری',
   none: 'بدون سابقه بازرسی',
 };
@@ -50,6 +57,7 @@ const ACTION_TONES: Record<string, string> = {
   archived: 'badge--warn',
   blocked: 'badge--danger',
   ambiguous: 'badge--danger',
+  unknown: 'badge--danger',
   duplicate: 'badge--warn',
   none: 'badge--neutral',
 };
@@ -62,27 +70,57 @@ const SHEET_ROLE_LABELS = {
 } as const;
 
 const SUMMARY_ITEMS: { key: keyof VehicleImportPreview['summary']; label: string }[] = [
-  { key: 'totalRows', label: 'ردیف‌ها' },
-  { key: 'newVehicles', label: 'خودروهای جدید' },
-  { key: 'matchedVehicles', label: 'خودروهای تطبیق‌یافته' },
+  { key: 'totalRows', label: 'کل ردیف‌ها' },
+  { key: 'importableRows', label: 'قابل ثبت' },
+  { key: 'newVehicles', label: 'خودروی جدید' },
+  { key: 'matchedVehicles', label: 'خودروهای موجود' },
+  { key: 'unknownPlates', label: 'پلاک‌های ناشناخته' },
   { key: 'newInspections', label: 'سوابق جدید' },
-  { key: 'duplicateInspections', label: 'بازرسی تکراری' },
+  { key: 'duplicateInspections', label: 'سوابق تکراری' },
+  { key: 'invalidDates', label: 'تاریخ نامعتبر' },
+  { key: 'invalidShifts', label: 'شیفت نامعتبر' },
+  { key: 'incompleteRecordingRanges', label: 'بازه ضبط ناقص' },
+  { key: 'unknownEquipment', label: 'تجهیزات نامشخص' },
+  { key: 'manualReview', label: 'نیازمند بررسی دستی' },
   { key: 'blockedInspections', label: 'بازرسی مسدود' },
-  { key: 'blockedVehicles', label: 'خودرو مسدود' },
-  { key: 'discrepancies', label: 'ردیف دارای مغایرت' },
+  { key: 'blockedVehicles', label: 'خودروهای مسدود' },
+  { key: 'discrepancies', label: 'ردیف‌های مغایر' },
 ];
+
+const EQUIPMENT_OPTIONS = [
+  { value: 'ok', label: 'سالم' },
+  { value: 'faulty', label: 'معیوب' },
+  { value: 'missing', label: 'مفقود' },
+  { value: 'na', label: 'نامشخص' },
+] as const;
+
+const STATUS_LABELS: Record<string, string> = Object.fromEntries(EQUIPMENT_OPTIONS.map((item) => [item.value, item.label]));
 
 function emptyState(): ImportModalState {
   return {
     workbook: null,
     analysis: null,
+    candidates: [],
     clarifications: {},
     fileName: '',
     preview: null,
+    editingCandidateId: '',
+    hasUnsavedChanges: false,
     auditReason: '',
     currentPassword: '',
     error: '',
   };
+}
+
+function localDateTimeValue(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function statusLabel(value: string): string {
+  return STATUS_LABELS[value] || 'نامشخص';
 }
 
 export function VehicleImportModal({ open, onClose, onImported }: VehicleImportModalProps) {
@@ -115,10 +153,12 @@ export function VehicleImportModal({ open, onClose, onImported }: VehicleImportM
     try {
       const workbook = await readVehicleWorkbook(file);
       if (!workbook.sheets.length) throw new Error('فایل هیچ worksheet قابل خواندنی ندارد.');
+      const analysis = analyzeVehicleWorkbook(workbook);
       setState({
         ...emptyState(),
         workbook,
-        analysis: analyzeVehicleWorkbook(workbook),
+        analysis,
+        candidates: analysis.candidates,
         fileName: file.name,
       });
     } catch (error) {
@@ -139,27 +179,62 @@ export function VehicleImportModal({ open, onClose, onImported }: VehicleImportM
       if (column === undefined) delete sheetClarifications[field];
       else sheetClarifications[field] = column;
       const clarifications = { ...previous.clarifications, [sheetName]: sheetClarifications };
+      const analysis = analyzeVehicleWorkbook(previous.workbook, clarifications);
       return {
         ...previous,
         clarifications,
-        analysis: analyzeVehicleWorkbook(previous.workbook, clarifications),
+        analysis,
+        candidates: analysis.candidates,
         preview: null,
+        hasUnsavedChanges: false,
         error: '',
       };
     });
+  };
+
+  const updateCandidate = (candidateId: string, update: (candidate: VehicleImportCandidate) => VehicleImportCandidate) => {
+    setState((previous) => ({
+      ...previous,
+      candidates: previous.candidates.map((candidate) => candidate.candidateId === candidateId ? update(candidate) : candidate),
+      hasUnsavedChanges: true,
+    }));
+  };
+
+  const updateInspection = (candidateId: string, update: (inspection: NonNullable<VehicleImportCandidate['inspection']>) => NonNullable<VehicleImportCandidate['inspection']>) => {
+    updateCandidate(candidateId, (candidate) => {
+      if (!candidate.inspection) return candidate;
+      const inspection = update(candidate.inspection);
+      const warnings = candidate.warnings.filter((message) => !message.startsWith('وضعیت یک یا چند تجهیز'));
+      if ((['camera', 'gps', 'fireExtinguisher', 'lights'] as const).some((key) => inspection[key] === 'na')) {
+        warnings.push('وضعیت یک یا چند تجهیز خالی یا نامشخص است؛ مقدار «نامشخص» ثبت می‌شود.');
+      }
+      return { ...candidate, inspection, inspectionErrors: [], warnings };
+    });
+  };
+
+  const addInspection = (candidateId: string) => {
+    updateCandidate(candidateId, (candidate) => ({
+      ...candidate,
+      inspection: {
+        inspectedAt: '', camera: 'na', gps: 'na', fireExtinguisher: 'na', lights: 'na', shift: '',
+        recordingStart: '', recordingStartTime: '', recordingEnd: '', recordingEndTime: '',
+        inspectorName: '', type: 'regular', reason: '', notes: '',
+      },
+      inspectionErrors: [],
+    }));
   };
 
   const makePreview = async () => {
     if (!state.analysis || !state.fileName) return;
     try {
       if (state.analysis.ambiguities.length) throw new Error('برای ادامه، فقط موارد مبهم مشخص‌شده را روشن کنید.');
-      const rows = state.analysis.candidates;
+      const rows = state.candidates;
       if (rows.length === 0) throw new Error('از هیچ‌یک از برگه‌ها ردیف قابل‌درون‌ریزی تشخیص داده نشد.');
       if (rows.length > 1000) throw new Error('حداکثر ۱۰۰۰ رکورد خودرو و بازرسی در هر درون‌ریزی مجاز است.');
       setBusy(true);
       setState((previous) => ({ ...previous, error: '', preview: null }));
-      const response = await api.previewVehicleImport(state.fileName, rows);
-      setState((previous) => ({ ...previous, preview: response.preview, error: '' }));
+      const response = await api.previewVehicleImport(state.fileName, rows, true);
+      setState((previous) => ({ ...previous, preview: response.preview, hasUnsavedChanges: false, error: '' }));
     } catch (error) {
       setState((previous) => ({
         ...previous,
@@ -171,7 +246,7 @@ export function VehicleImportModal({ open, onClose, onImported }: VehicleImportM
   };
 
   const confirmImport = async () => {
-    if (!state.preview) return;
+    if (!state.preview || state.hasUnsavedChanges) return;
     setBusy(true);
     setState((previous) => ({ ...previous, error: '' }));
     try {
@@ -193,9 +268,10 @@ export function VehicleImportModal({ open, onClose, onImported }: VehicleImportM
     }
   };
 
+  const selectedCandidate = state.candidates.find((candidate) => candidate.candidateId === state.editingCandidateId) || null;
   const canConfirm = Boolean(
-    state.preview &&
-      state.preview.summary.newVehicles + state.preview.summary.newInspections > 0 &&
+    state.preview && !state.hasUnsavedChanges &&
+      state.preview.summary.newInspections > 0 &&
       state.auditReason.trim().length >= 3 &&
       state.currentPassword,
   );
@@ -234,7 +310,7 @@ export function VehicleImportModal({ open, onClose, onImported }: VehicleImportM
     >
       <div className="vehicle-import">
         <div className="notice notice--warn">
-          خودروهای موجود هرگز با فایل بازنویسی نمی‌شوند. سابقه‌های قبلی حذف یا ویرایش نمی‌شوند؛ مغایرت‌ها گزارش می‌شوند و فقط سوابق جدید و غیرتکراری پس از تأیید افزوده خواهند شد.
+          این مسیر فقط پلاک را با چهار جزء دقیقِ خودروهای موجود تطبیق می‌دهد و هرگز خودروی ناشناخته نمی‌سازد یا مشخصات خودرو را تغییر نمی‌دهد. سابقه بازرسی موجود نیز حذف یا ویرایش نمی‌شود.
         </div>
 
         <Field label="انتخاب فایل اکسل" hint="فرمت XLS یا XLSX، حداکثر ۱۵ مگابایت؛ همه برگه‌ها به‌طور خودکار تحلیل می‌شوند.">
@@ -299,39 +375,115 @@ export function VehicleImportModal({ open, onClose, onImported }: VehicleImportM
               ))}
             </div>
             <div className="small muted">پیش‌نمایش برای ۱۵ دقیقه معتبر است و در {toFaDigits(new Date(state.preview.expiresAt).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }))} منقضی می‌شود.</div>
+
+            {state.editingCandidateId ? (
+              <section className="vehicle-import__clarifications">
+                <h3 className="vehicle-import__heading">اصلاح ردیف پیش از ثبت</h3>
+                {selectedCandidate ? (
+                  <>
+                    <div className="notice notice--info">مشخصات خودرو از دیتابیس فقط‌خواندنی است؛ اصلاحات زیر فقط روی ردیف بازرسی اعمال می‌شود. پس از ویرایش، پیش‌نمایش را دوباره بسازید.</div>
+                    <div className="form-grid">
+                      <Field label="پلاک برای تطبیق دقیق" hint="برای پلاک با حرف ضمنی ع، عددها و جداکننده‌ها را وارد کنید؛ خودروی ناشناخته ساخته نمی‌شود.">
+                        <Input value={formatVehicleImportPlate(selectedCandidate.plate)} onChange={(event) => {
+                          const plate = parseVehicleImportPlateText(event.target.value);
+                          updateCandidate(selectedCandidate.candidateId || '', (candidate) => ({
+                            ...candidate,
+                            plate,
+                            vehicleErrors: plate
+                              ? candidate.vehicleErrors.filter((message) => !message.includes('پلاک'))
+                              : ['پلاک از متن اصلاح‌شده قابل تشخیص نیست.'],
+                          }));
+                        }} />
+                      </Field>
+                      {selectedCandidate.inspection ? (
+                        <>
+                          <Field label="تاریخ و ساعت بازرسی"><Input type="datetime-local" value={localDateTimeValue(selectedCandidate.inspection.inspectedAt)} onChange={(event) => {
+                            const parsed = event.target.value ? new Date(event.target.value) : null;
+                            updateInspection(selectedCandidate.candidateId || '', (inspection) => ({
+                              ...inspection,
+                              inspectedAt: parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : '',
+                            }));
+                          }} /></Field>
+                          <Field label="شیفت"><Select value={selectedCandidate.inspection.shift} onChange={(event) => updateInspection(selectedCandidate.candidateId || '', (inspection) => ({ ...inspection, shift: event.target.value }))}>
+                            <option value="">نامشخص</option><option value="A">A</option><option value="B">B</option><option value="C">C</option>
+                          </Select></Field>
+                          <Field label="تاریخ شروع ضبط"><Input type="date" value={selectedCandidate.inspection.recordingStart} onChange={(event) => updateInspection(selectedCandidate.candidateId || '', (inspection) => ({ ...inspection, recordingStart: event.target.value }))} /></Field>
+                          <Field label="ساعت شروع ضبط"><Input type="time" value={selectedCandidate.inspection.recordingStartTime.slice(0, 5)} onChange={(event) => updateInspection(selectedCandidate.candidateId || '', (inspection) => ({ ...inspection, recordingStartTime: event.target.value ? `${event.target.value}:00` : '' }))} /></Field>
+                          <Field label="تاریخ پایان ضبط"><Input type="date" value={selectedCandidate.inspection.recordingEnd} onChange={(event) => updateInspection(selectedCandidate.candidateId || '', (inspection) => ({ ...inspection, recordingEnd: event.target.value }))} /></Field>
+                          <Field label="ساعت پایان ضبط"><Input type="time" value={selectedCandidate.inspection.recordingEndTime.slice(0, 5)} onChange={(event) => updateInspection(selectedCandidate.candidateId || '', (inspection) => ({ ...inspection, recordingEndTime: event.target.value ? `${event.target.value}:00` : '' }))} /></Field>
+                          <Field label="دوربین"><Select value={selectedCandidate.inspection.camera} onChange={(event) => updateInspection(selectedCandidate.candidateId || '', (inspection) => ({ ...inspection, camera: event.target.value as NonNullable<VehicleImportCandidate['inspection']>['camera'] }))}>{EQUIPMENT_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</Select></Field>
+                          <Field label="ردیاب"><Select value={selectedCandidate.inspection.gps} onChange={(event) => updateInspection(selectedCandidate.candidateId || '', (inspection) => ({ ...inspection, gps: event.target.value as NonNullable<VehicleImportCandidate['inspection']>['gps'] }))}>{EQUIPMENT_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</Select></Field>
+                          <Field label="کپسول آتش‌نشانی"><Select value={selectedCandidate.inspection.fireExtinguisher} onChange={(event) => updateInspection(selectedCandidate.candidateId || '', (inspection) => ({ ...inspection, fireExtinguisher: event.target.value as NonNullable<VehicleImportCandidate['inspection']>['fireExtinguisher'] }))}>{EQUIPMENT_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</Select></Field>
+                          <Field label="چراغ‌ها"><Select value={selectedCandidate.inspection.lights} onChange={(event) => updateInspection(selectedCandidate.candidateId || '', (inspection) => ({ ...inspection, lights: event.target.value as NonNullable<VehicleImportCandidate['inspection']>['lights'] }))}>{EQUIPMENT_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</Select></Field>
+                          <Field label="نام بازرس"><Input value={selectedCandidate.inspection.inspectorName} onChange={(event) => updateInspection(selectedCandidate.candidateId || '', (inspection) => ({ ...inspection, inspectorName: event.target.value }))} /></Field>
+                          <Field label="نوع بازرسی"><Select value={selectedCandidate.inspection.type} onChange={(event) => updateInspection(selectedCandidate.candidateId || '', (inspection) => ({ ...inspection, type: event.target.value as 'regular' | 'early' }))}><option value="regular">دوره‌ای</option><option value="early">فوق‌العاده</option></Select></Field>
+                          <Field label="دلیل بازرسی"><Textarea value={selectedCandidate.inspection.reason} onChange={(event) => updateInspection(selectedCandidate.candidateId || '', (inspection) => ({ ...inspection, reason: event.target.value }))} /></Field>
+                          <Field label="توضیحات بازرسی"><Textarea value={selectedCandidate.inspection.notes} onChange={(event) => updateInspection(selectedCandidate.candidateId || '', (inspection) => ({ ...inspection, notes: event.target.value }))} /></Field>
+                        </>
+                      ) : (
+                        <div className="span-2"><Button variant="outline" onClick={() => addInspection(selectedCandidate.candidateId || '')}>افزودن اطلاعات بازرسی به این ردیف</Button></div>
+                      )}
+                    </div>
+                    <div className="table__actions" style={{ marginTop: 12 }}>
+                      <Button variant="ghost" onClick={() => setState((previous) => ({ ...previous, editingCandidateId: '' }))}>بستن اصلاح</Button>
+                      <Button variant="primary" icon="refresh" onClick={makePreview} disabled={busy || state.analysis?.ambiguities.length !== 0}>
+                        {busy ? 'در حال بازسازی…' : 'اعمال اصلاح و بازسازی پیش‌نمایش'}
+                      </Button>
+                    </div>
+                  </>
+                ) : <div className="notice notice--warn">ردیف برای اصلاح پیدا نشد؛ فایل را دوباره تحلیل کنید.</div>}
+              </section>
+            ) : null}
+
+            {state.hasUnsavedChanges ? <div className="notice notice--warn">پیش‌نمایش با اصلاحات اخیر همگام نیست؛ برای ثبت باید «اعمال اصلاح و بازسازی پیش‌نمایش» را بزنید.</div> : null}
+
             <div className="table-wrap scroll-y vehicle-import__table-wrap">
               <table className="table table--compact">
                 <thead>
-                  <tr><th>ردیف / برگه</th><th>پلاک / راننده</th><th>خودرو</th><th>بازرسی</th><th>مغایرت‌ها و خطاها</th></tr>
+                  <tr><th>ردیف / برگه</th><th>پلاک / خودرو از دیتابیس</th><th>نتیجه تطبیق</th><th>جزئیات کامل بازرسی</th><th>مغایرت‌ها و خطاها</th><th>اصلاح</th></tr>
                 </thead>
                 <tbody>
                   {state.preview.rows.map((row) => (
-                    <tr key={`${row.source || ''}-${row.rowNumber}-${row.plate}`}>
+                    <tr key={row.candidateId}>
                       <td className="num">
                         {toFaDigits(row.rowNumber)}
                         {row.source ? <div className="tiny muted">{row.source}</div> : null}
                       </td>
                       <td>
                         <div className="table__cell-strong">{row.plate}</div>
-                        <div className="tiny muted">{row.driverName || 'راننده ثبت نشده'}</div>
+                        <div className="tiny muted">{row.driverName || 'راننده ثبت نشده'} · {row.ownerName || 'مالک نامشخص'}</div>
+                        <div className="tiny muted">دوربین: {row.cameraAsset || '—'} · ردیاب: {row.gpsAsset || '—'}</div>
+                        <div className="tiny muted">وضعیت خودرو: {row.vehicleActive === null ? 'نامشخص' : row.vehicleActive ? 'فعال' : 'غیرفعال'}</div>
+                        {row.vehicleNotes ? <div className="tiny muted">یادداشت خودرو: {row.vehicleNotes}</div> : null}
                       </td>
-                      <td><span className={`badge ${ACTION_TONES[row.vehicleAction] || 'badge--neutral'}`}>{ACTION_LABELS[row.vehicleAction] || row.vehicleAction}</span></td>
                       <td>
-                        <span className={`badge ${ACTION_TONES[row.inspectionAction] || 'badge--neutral'}`}>{ACTION_LABELS[row.inspectionAction] || row.inspectionAction}</span>
+                        <div><span className={`badge ${ACTION_TONES[row.vehicleAction] || 'badge--neutral'}`}>{ACTION_LABELS[row.vehicleAction] || row.vehicleAction}</span></div>
+                        <div style={{ marginTop: 4 }}><span className={`badge ${ACTION_TONES[row.inspectionAction] || 'badge--neutral'}`}>{ACTION_LABELS[row.inspectionAction] || row.inspectionAction}</span></div>
                         {row.inspectionAt ? <div className="tiny muted" style={{ marginTop: 4 }}>{toFaDigits(new Date(row.inspectionAt).toLocaleString('fa-IR'))}</div> : null}
                         {row.inspectionSummary ? <div className="tiny muted" style={{ marginTop: 4 }}>{row.inspectionSummary}</div> : null}
+                      </td>
+                      <td className="small">
+                        {row.inspection ? <>
+                          <div>شیفت {row.inspection.shift || 'نامشخص'} · دوربین {statusLabel(row.inspection.camera)} · ردیاب {statusLabel(row.inspection.gps)}</div>
+                          <div>کپسول {statusLabel(row.inspection.fireExtinguisher)} · چراغ {statusLabel(row.inspection.lights)}</div>
+                          <div className="tiny muted">ضبط: {toFaDigits(row.inspection.recordingStart || '—')} {toFaDigits(row.inspection.recordingStartTime || '')} تا {toFaDigits(row.inspection.recordingEnd || '—')} {toFaDigits(row.inspection.recordingEndTime || '')}</div>
+                          <div className="tiny muted">بازرس: {row.inspection.inspectorName || 'نامشخص'} · نوع: {row.inspection.type === 'early' ? 'فوق‌العاده' : 'دوره‌ای'}</div>
+                          {row.inspection.reason ? <div className="tiny muted">دلیل: {row.inspection.reason}</div> : null}
+                          {row.inspection.notes ? <div className="tiny muted">توضیحات: {row.inspection.notes}</div> : null}
+                        </> : <span className="muted">بدون سابقه بازرسی</span>}
                       </td>
                       <td className="vehicle-import__issues">
                         {row.errors.map((issue, index) => <div className="text-danger" key={`e-${index}`}>{issue}</div>)}
                         {row.warnings.map((issue, index) => <div className="text-warn" key={`w-${index}`}>{issue}</div>)}
                         {!row.errors.length && !row.warnings.length ? <span className="muted">—</span> : null}
                       </td>
+                      <td><Button size="sm" variant="outline" icon="edit" onClick={() => setState((previous) => ({ ...previous, editingCandidateId: row.candidateId }))}>اصلاح</Button></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div className="notice notice--info">ردیف‌های مسدود، ناقص یا تکراری از ثبت کنار گذاشته می‌شوند. پیش از تأیید، همه خطاها و مغایرت‌های نمایش‌داده‌شده را بررسی کنید.</div>
+            <div className="notice notice--info">ردیف‌های ناشناخته، ناقص یا تکراری ثبت نمی‌شوند. ساعت‌های ضبط و وضعیت تجهیزات در پیش‌نمایش نمایش داده شده‌اند. پیش از تأیید، همه خطاها و مغایرت‌ها را بررسی کنید.</div>
             <div className="form-grid">
               <Field label="دلیل تأیید درون‌ریزی" required hint="این دلیل در گزارش ممیزی ثبت می‌شود.">
                 <Textarea value={state.auditReason} onChange={(event) => setState((previous) => ({ ...previous, auditReason: event.target.value }))} maxLength={2000} placeholder="منبع فایل، دوره سوابق یا مجوز انجام درون‌ریزی را بنویسید." disabled={busy} />
@@ -340,8 +492,8 @@ export function VehicleImportModal({ open, onClose, onImported }: VehicleImportM
                 <Input type="password" autoComplete="current-password" value={state.currentPassword} onChange={(event) => setState((previous) => ({ ...previous, currentPassword: event.target.value }))} maxLength={128} disabled={busy} />
               </Field>
             </div>
-            {!state.preview.summary.newVehicles && !state.preview.summary.newInspections ? (
-              <div className="notice notice--warn">هیچ رکورد جدیدی برای ثبت وجود ندارد؛ داده‌های تکراری یا مسدود تغییری نمی‌کنند.</div>
+            {!state.preview.summary.newInspections ? (
+              <div className="notice notice--warn">هیچ سابقه بازرسی جدید و قابل ثبت وجود ندارد؛ تکراری‌ها و ردیف‌های مسدود تغییری نمی‌کنند.</div>
             ) : null}
           </>
         ) : null}

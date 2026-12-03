@@ -40,7 +40,9 @@ export function mapManagedInspection(row) {
     lights: row.lights,
     shift: row.shift,
     recordingStart: String(row.recording_start).slice(0, 10),
+    recordingStartTime: row.recording_start_time ? String(row.recording_start_time).slice(0, 8) : '',
     recordingEnd: String(row.recording_end).slice(0, 10),
+    recordingEndTime: row.recording_end_time ? String(row.recording_end_time).slice(0, 8) : '',
     inspectedAt: toIso(row.inspected_at),
     inspectorId: row.inspector_id,
     inspectorName: row.inspector_name,
@@ -187,7 +189,9 @@ function normalizeInspection(payload) {
     lights: String(payload?.lights || ''),
     shift: String(payload?.shift || ''),
     recordingStart: String(payload?.recordingStart || '').slice(0, 10),
+    recordingStartTime: String(payload?.recordingStartTime || '').slice(0, 8),
     recordingEnd: String(payload?.recordingEnd || '').slice(0, 10),
+    recordingEndTime: String(payload?.recordingEndTime || '').slice(0, 8),
     inspectedAt: String(payload?.inspectedAt || ''),
     inspectorId: cleanText(payload?.inspectorId, 64),
     inspectorName: cleanText(payload?.inspectorName, 160),
@@ -206,6 +210,17 @@ function normalizeInspection(payload) {
   if (!isDateKey(inspection.recordingStart) || !isDateKey(inspection.recordingEnd) || inspection.recordingStart > inspection.recordingEnd) {
     throw new Error('بازه تاریخ ضبط دوربین معتبر نیست.');
   }
+  const validTime = (value) => !value || /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value);
+  if (!validTime(inspection.recordingStartTime) || !validTime(inspection.recordingEndTime) ||
+      Boolean(inspection.recordingStartTime) !== Boolean(inspection.recordingEndTime)) {
+    throw new Error('ساعت شروع و پایان ضبط باید معتبر و هر دو وارد شوند.');
+  }
+  if (inspection.recordingStart === inspection.recordingEnd && inspection.recordingStartTime &&
+      inspection.recordingStartTime > inspection.recordingEndTime) {
+    throw new Error('زمان شروع ضبط نمی‌تواند بعد از زمان پایان باشد.');
+  }
+  if (inspection.recordingStartTime) inspection.recordingStartTime = inspection.recordingStartTime.length === 5 ? `${inspection.recordingStartTime}:00` : inspection.recordingStartTime;
+  if (inspection.recordingEndTime) inspection.recordingEndTime = inspection.recordingEndTime.length === 5 ? `${inspection.recordingEndTime}:00` : inspection.recordingEndTime;
   const inspectedAt = new Date(inspection.inspectedAt);
   if (Number.isNaN(inspectedAt.getTime()) || inspectedAt.getTime() > Date.now() + 5 * 60 * 1000) {
     throw new Error('تاریخ بازرسی معتبر نیست و نمی‌تواند در آینده باشد.');
@@ -231,12 +246,14 @@ export async function updateManagedInspection(id, payload, actor, reason) {
     if (!vehicles[0]) throw new Error('خودروی انتخاب‌شده یافت نشد.');
     await tx.run(
       `UPDATE inspections SET vehicle_id = ?, plate_snapshot = ?, driver_snapshot = ?, camera = ?, gps = ?,
-        fire_extinguisher = ?, lights = ?, shift = ?, recording_start = ?, recording_end = ?, inspected_at = ?,
-        inspector_id = ?, inspector_name = ?, type = ?, reason = ?, notes = ?, result = ?
+        fire_extinguisher = ?, lights = ?, shift = ?, recording_start = ?, recording_start_time = ?,
+        recording_end = ?, recording_end_time = ?, inspected_at = ?, inspector_id = ?, inspector_name = ?,
+        type = ?, reason = ?, notes = ?, result = ?
        WHERE id = ? AND deleted_at IS NULL`,
       [inspection.vehicleId, inspection.plateSnapshot, inspection.driverSnapshot, inspection.camera, inspection.gps,
         inspection.fireExtinguisher, inspection.lights, inspection.shift, inspection.recordingStart,
-        inspection.recordingEnd, toSqlDateTime(inspection.inspectedAt), inspection.inspectorId,
+        inspection.recordingStartTime || null, inspection.recordingEnd, inspection.recordingEndTime || null,
+        toSqlDateTime(inspection.inspectedAt), inspection.inspectorId,
         inspection.inspectorName, inspection.type, inspection.reason, inspection.notes, inspection.result, id],
     );
     const after = mapManagedInspection(await getInspectionRow(tx, id));

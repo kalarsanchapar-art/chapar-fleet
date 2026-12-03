@@ -243,10 +243,10 @@ export const api = {
     Object.entries(filters).forEach(([key, value]) => params.set(key, String(value)));
     return request<InspectionAuditPage>(`/admin/inspection-audit?${params.toString()}`);
   },
-  previewVehicleImport(fileName: string, rows: VehicleImportCandidate[]): Promise<{ preview: VehicleImportPreview }> {
+  previewVehicleImport(fileName: string, rows: VehicleImportCandidate[], existingVehiclesOnly = false): Promise<{ preview: VehicleImportPreview }> {
     return request<{ preview: VehicleImportPreview }>('/admin/vehicle-import/preview', {
       method: 'POST',
-      body: JSON.stringify({ fileName, rows }),
+      body: JSON.stringify({ fileName, rows, existingVehiclesOnly }),
     });
   },
   confirmVehicleImport(

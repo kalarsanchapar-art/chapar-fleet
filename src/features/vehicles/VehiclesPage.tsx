@@ -466,7 +466,7 @@ export function VehiclesPage() {
         onClose={() => setImportOpen(false)}
         onImported={async (result) => {
           await refreshData().catch(() => undefined);
-          notify(`درون‌ریزی انجام شد: ${toFaDigits(result.vehiclesCreated)} خودرو و ${toFaDigits(result.inspectionsCreated)} سابقه جدید ثبت شد.`, 'ok');
+          notify(`درون‌ریزی: ${toFaDigits(result.inspectionsCreated)} سابقه ثبت شد؛ ${toFaDigits(result.duplicateInspectionsSkipped)} تکراری و ${toFaDigits(result.unknownVehiclesSkipped)} پلاک ناشناخته بدون ساخت کنار گذاشته شد.`, 'ok');
         }}
       />
     </>

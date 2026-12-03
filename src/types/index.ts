@@ -96,7 +96,9 @@ export interface Inspection {
   lights: EquipmentStatus;
   shift: Shift;
   recordingStart: string; // date key: YYYY-MM-DD
+  recordingStartTime?: string; // optional for legacy records: HH:mm:ss
   recordingEnd: string; // date key: YYYY-MM-DD
+  recordingEndTime?: string; // optional for legacy records: HH:mm:ss
   inspectedAt: string; // ISO datetime
   inspectorId: string;
   inspectorName: string;
