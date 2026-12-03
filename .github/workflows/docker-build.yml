@@ -1,0 +1,32 @@
+name: docker-build
+
+# ساخت تصویر کانتینر در هر push، تا مطمئن شویم Dockerfile روی ابر آروان
+# هم بدون خطا ساخته می‌شود. تصویر push نمی‌شود؛ فقط ساخت بررسی می‌شود.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  docker:
+    name: ساخت تصویر
+    runs-on: ubuntu-latest
+    steps:
+      - name: دریافت کد
+        uses: actions/checkout@v4
+
+      - name: آماده‌سازی Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: ساخت تصویر (بدون انتشار)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          load: false
+          tags: chapar-fleet:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

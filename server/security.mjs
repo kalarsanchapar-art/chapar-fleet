@@ -108,6 +108,8 @@ export function securityHeaders(req, res, next) {
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  // سامانه داخلی است و نباید در موتورهای جستجو دیده شود.
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
 
   if (req.secure || String(process.env.TRUST_PROXY || '0') !== '0') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
