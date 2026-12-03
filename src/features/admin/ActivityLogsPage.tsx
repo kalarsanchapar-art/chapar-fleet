@@ -35,6 +35,8 @@ const ACTION_LABELS: Record<ActivityAction, string> = {
   'security.line': 'تغییر خط حراست',
   'security.shift': 'تغییر شیفت حراست',
   'vehicle.photo': 'بارگذاری تصویر خودرو',
+  'vehicle.import': 'درون‌ریزی خودرو و سوابق',
+  'security.attachment': 'بارگذاری پیوست حراست',
   'backup.create': 'ساخت نسخه پشتیبان',
 };
 
@@ -59,6 +61,8 @@ const ACTION_TONES: Record<ActivityAction, 'ok' | 'info' | 'warn' | 'danger' | '
   'security.line': 'warn',
   'security.shift': 'warn',
   'vehicle.photo': 'info',
+  'vehicle.import': 'warn',
+  'security.attachment': 'info',
   'backup.create': 'neutral',
 };
 

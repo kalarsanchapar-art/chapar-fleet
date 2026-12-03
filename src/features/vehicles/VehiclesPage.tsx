@@ -18,6 +18,7 @@ import { compactSearch } from '../../lib/digits';
 import { EQUIPMENT_LABELS, vehicleSummary, VEHICLE_STATUS_META, type VehicleSummary } from '../../lib/schedule';
 import { exportToExcel, printReport } from '../../lib/export';
 import { toFaDigits } from '../../lib/digits';
+import { VehicleImportModal } from './VehicleImportModal';
 
 const PAGE_SIZE = 10;
 
@@ -30,7 +31,7 @@ type StatusFilter = 'all' | 'ok' | 'due' | 'overdue' | 'defective' | 'never' | '
 type SortKey = 'default' | 'due' | 'driver';
 
 export function VehiclesPage() {
-  const { vehicles, inspections, today, can, logExport, notify, archiveVehicle, restoreVehicle } = useApp();
+  const { vehicles, inspections, today, can, logExport, notify, archiveVehicle, restoreVehicle, isPrimaryAdmin, serverMode, refreshData } = useApp();
   const [params, setParams] = useSearchParams();
 
   const [query, setQuery] = useState('');
@@ -40,6 +41,7 @@ export function VehiclesPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Vehicle | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Vehicle | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const registerParam = params.get('register');
   const plateParam = params.get('plate') ?? '';
@@ -292,6 +294,11 @@ export function VehiclesPage() {
         }`}
         actions={
           <>
+            {serverMode && isPrimaryAdmin ? (
+              <Button size="sm" icon="file" onClick={() => setImportOpen(true)}>
+                درون‌ریزی اکسل
+              </Button>
+            ) : null}
             {can('reports.export') ? (
               <>
                 <Button size="sm" icon="download" onClick={handleExcel}>
@@ -453,6 +460,14 @@ export function VehiclesPage() {
         vehicle={editing}
         initialPlateText={plateParam}
         onClose={closeModal}
+      />
+      <VehicleImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={async (result) => {
+          await refreshData().catch(() => undefined);
+          notify(`درون‌ریزی انجام شد: ${toFaDigits(result.vehiclesCreated)} خودرو و ${toFaDigits(result.inspectionsCreated)} سابقه جدید ثبت شد.`, 'ok');
+        }}
       />
     </>
   );

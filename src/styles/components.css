@@ -1348,3 +1348,79 @@
   font-size: 11px;
   color: var(--ink-400);
 }
+
+
+
+/* ── vehicle spreadsheet import ───────────────────────────── */
+.vehicle-import {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.vehicle-import__heading {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--navy-900);
+  margin-bottom: 4px;
+}
+
+.vehicle-import__sheets,
+.vehicle-import__clarifications {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vehicle-import__sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.vehicle-import__summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.vehicle-import__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink-500);
+  font-size: 11px;
+}
+
+.vehicle-import__stat strong {
+  color: var(--navy-900);
+  font-size: 18px;
+}
+
+.vehicle-import__table-wrap {
+  max-height: 440px;
+}
+
+.vehicle-import__table-wrap .table {
+  min-width: 760px;
+}
+
+.vehicle-import__issues {
+  min-width: 230px;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+@media (max-width: 720px) {
+  .vehicle-import__summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

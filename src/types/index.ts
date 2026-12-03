@@ -163,6 +163,7 @@ export type ActivityAction =
   | 'security.shift'
   | 'security.attachment'
   | 'vehicle.photo'
+  | 'vehicle.import'
   | 'backup.create';
 
 export interface ActivityLog {
@@ -182,6 +183,7 @@ export interface ActivityLog {
     | 'settings'
     | 'mail'
     | 'security'
+    | 'vehicle_import'
     | 'backup';
   entityId: string;
 }

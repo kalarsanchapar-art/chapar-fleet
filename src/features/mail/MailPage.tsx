@@ -133,10 +133,10 @@ export function MailPage() {
     const next = new URLSearchParams(params);
     next.delete('mail');
     next.delete('code');
-    setSearchParams(next, { replace: true });
+    setParams(next, { replace: true });
 
     void load();
-  }, [params, setSearchParams, notify, load]);
+  }, [params, setParams, notify, load]);
 
   const connect = async () => {
     setBusy(true);

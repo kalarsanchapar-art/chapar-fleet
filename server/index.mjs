@@ -19,6 +19,7 @@ import { databaseHint, ensureSchema } from './migrate.mjs';
 import { ROLE_IDS } from './permissions.mjs';
 import * as securityRepo from './security-repository.mjs';
 import * as adminManagement from './admin-management.mjs';
+import { createVehicleImportPreview, confirmVehicleImport } from './vehicle-import.mjs';
 import { UPLOAD_DIR, backupArchive, backupExists, createBackup, listBackups } from './backups.mjs';
 import {
   assertSecureConfig,
@@ -73,6 +74,7 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use('/api/admin/vehicle-import/preview', express.json({ limit: '24mb' }));
 app.use(express.json({ limit: '1mb' }));
 
 const fail = (res, message, status = 400) => res.status(status).json({ message });
@@ -494,6 +496,33 @@ app.get(
       else res.destroy();
     });
     stream.pipe(res);
+  }),
+);
+
+/* ── درون‌ریزی اکسل خودرو و سوابق بازرسی ─────────────────────── */
+
+app.post(
+  '/api/admin/vehicle-import/preview',
+  authenticate,
+  requirePrimaryAdmin,
+  sensitiveActionLimiter,
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const preview = await createVehicleImportPreview(req.body?.rows, req.actor, req.body?.fileName);
+    res.json({ preview });
+  }),
+);
+
+app.post(
+  '/api/admin/vehicle-import/confirm',
+  authenticate,
+  requirePrimaryAdmin,
+  sensitiveActionLimiter,
+  requireSensitiveAction('auditReason'),
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const result = await confirmVehicleImport(req.body?.importId, req.actor, req.auditReason);
+    res.json({ result });
   }),
 );
 
@@ -1160,6 +1189,11 @@ app.use((_req, res) => {
 
 app.use((error, _req, res, _next) => {
   const status = Number(error?.status) || 500;
+
+  if (status === 413) {
+    res.status(413).json({ message: 'حجم پیش‌نمایش اکسل از حد مجاز بیشتر است؛ تعداد ردیف‌ها یا حجم متن را کاهش دهید.' });
+    return;
+  }
 
   if (error?.code) {
     console.error('[chapar] خطای دیتابیس:', error.code, error.sqlMessage || error.message || '');

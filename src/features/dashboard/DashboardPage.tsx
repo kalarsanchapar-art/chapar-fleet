@@ -59,6 +59,8 @@ const ACTION_ICONS: Record<ActivityAction, IconName> = {
   'security.line': 'settings',
   'security.shift': 'clock',
   'vehicle.photo': 'camera',
+  'vehicle.import': 'file',
+  'security.attachment': 'file',
   'backup.create': 'download',
 };
 

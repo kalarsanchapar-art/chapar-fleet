@@ -13,6 +13,11 @@ import type {
   SecurityVehicle,
   SecurityViolation,
 } from '../types';
+import type {
+  VehicleImportCandidate,
+  VehicleImportPreview,
+  VehicleImportResult,
+} from './vehicle-xlsx-import';
 
 /* ─────────────────────────────────────────────────────────────
    لایه ارتباط با سرور (API)
@@ -237,6 +242,22 @@ export const api = {
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([key, value]) => params.set(key, String(value)));
     return request<InspectionAuditPage>(`/admin/inspection-audit?${params.toString()}`);
+  },
+  previewVehicleImport(fileName: string, rows: VehicleImportCandidate[]): Promise<{ preview: VehicleImportPreview }> {
+    return request<{ preview: VehicleImportPreview }>('/admin/vehicle-import/preview', {
+      method: 'POST',
+      body: JSON.stringify({ fileName, rows }),
+    });
+  },
+  confirmVehicleImport(
+    importId: string,
+    currentPassword: string,
+    auditReason: string,
+  ): Promise<{ result: VehicleImportResult }> {
+    return request<{ result: VehicleImportResult }>('/admin/vehicle-import/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ importId, currentPassword, auditReason }),
+    });
   },
   updateManagedInspection(
     id: string,
