@@ -113,3 +113,58 @@ test('inspection fingerprints distinguish recording time changes', () => {
   };
   assert.notEqual(inspectionFingerprint('vehicle-1', base), inspectionFingerprint('vehicle-1', { ...base, recordingStartTime: '08:01:00' }));
 });
+
+
+
+test('inspection fingerprints distinguish the imported result', () => {
+  const base = {
+    inspectedAt: '2024-01-01T08:00:00.000Z', shift: 'A', camera: 'na', gps: 'na',
+    fireExtinguisher: 'na', lights: 'na', result: 'passed',
+    recordingStart: '2023-12-31', recordingStartTime: '00:00:00',
+    recordingEnd: '2024-01-01', recordingEndTime: '23:59:59',
+  };
+  assert.notEqual(inspectionFingerprint('vehicle-1', base), inspectionFingerprint('vehicle-1', { ...base, result: 'failed' }));
+});
+
+
+
+test('new vehicle imports default owner to driver but still require camera asset number', () => {
+  const actor = { id: 'admin-1', fullName: 'مدیر' };
+  const base = {
+    rowNumber: 4,
+    plate: { left: '36', letter: 'ع', right: '262', region: '81' },
+    vehicle: { driverName: 'مهدی دهقانی' },
+  };
+  const missingAsset = createImportPlan(
+    [normalizeCandidate(base, 0)], [], [], new Map(), actor,
+  );
+  assert.equal(missingAsset.vehicleCreates.length, 0);
+  assert.equal(missingAsset.rows[0].vehicleAction, 'blocked');
+  assert.ok(missingAsset.rows[0].errors.some((error) => error.includes('شماره اموال دوربین')));
+
+  const withAsset = createImportPlan(
+    [normalizeCandidate({ ...base, vehicle: { ...base.vehicle, cameraAsset: 'CAM-81-262' } }, 0)],
+    [], [], new Map(), actor,
+  );
+  assert.equal(withAsset.vehicleCreates.length, 1);
+  assert.equal(withAsset.vehicleCreates[0].values.ownerName, 'مهدی دهقانی');
+  assert.ok(withAsset.rows[0].warnings.some((warning) => warning.includes('نام راننده به‌عنوان مالک')));
+});
+
+test('inspection import preserves the source result when all equipment checks are unknown', () => {
+  const actor = { id: 'admin-1', fullName: 'مدیر' };
+  const candidate = normalizeCandidate({
+    rowNumber: 5,
+    plate: { left: '36', letter: 'ع', right: '262', region: '81' },
+    vehicle: { driverName: 'مهدی دهقانی', cameraAsset: 'CAM-81-262' },
+    inspection: {
+      inspectedAt: '2024-11-21T08:30:00.000Z',
+      camera: 'na', gps: 'na', fireExtinguisher: 'na', lights: 'na', result: 'failed', shift: 'B',
+      recordingStart: '2024-10-27', recordingStartTime: '00:00:00',
+      recordingEnd: '2024-11-21', recordingEndTime: '23:59:59',
+    },
+  }, 0);
+  const plan = createImportPlan([candidate], [], [], new Map(), actor);
+  assert.equal(plan.inspections.length, 1);
+  assert.equal(plan.inspections[0].result, 'failed');
+});

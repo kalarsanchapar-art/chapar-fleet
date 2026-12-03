@@ -22,6 +22,7 @@ export const VEHICLE_IMPORT_FIELDS = [
   { key: 'gps', label: 'وضعیت ردیاب در بازرسی' },
   { key: 'fireExtinguisher', label: 'وضعیت کپسول' },
   { key: 'lights', label: 'وضعیت چراغ‌ها' },
+  { key: 'inspectionResult', label: 'نتیجه بازرسی' },
   { key: 'shift', label: 'شیفت بازرسی' },
   { key: 'recordingStart', label: 'تاریخ شروع ضبط' },
   { key: 'recordingStartTime', label: 'ساعت شروع ضبط' },
@@ -55,6 +56,7 @@ export interface VehicleImportCandidate {
     gps: 'ok' | 'faulty' | 'missing' | 'na';
     fireExtinguisher: 'ok' | 'faulty' | 'missing' | 'na';
     lights: 'ok' | 'faulty' | 'missing' | 'na';
+    result: 'passed' | 'failed' | '';
     shift: string;
     recordingStart: string;
     recordingStartTime: string;
@@ -136,7 +138,7 @@ export interface ParsedExcelWorkbook {
 }
 
 const HEADER_ALIASES: Record<VehicleImportField, string[]> = {
-  plate: ['پلاک', 'پلاک خودرو', 'شماره پلاک', 'شماره ثبت خودرو', 'شماره خودرو', 'plate', 'license plate', 'registration number', 'vehicle number'],
+  plate: ['پلاک استاندارد', 'پلاک', 'پلاک خودرو', 'شماره پلاک', 'شماره ثبت خودرو', 'شماره خودرو', 'plate', 'license plate', 'registration number', 'vehicle number'],
   plateLeft: ['دو رقم اول پلاک', 'قسمت اول پلاک', 'پلاک چپ', 'plate left', 'plate prefix'],
   plateLetter: ['حرف پلاک', 'حرف وسط پلاک', 'plate letter'],
   plateRight: ['سه رقم پلاک', 'قسمت دوم پلاک', 'پلاک راست', 'plate right', 'plate number'],
@@ -147,21 +149,22 @@ const HEADER_ALIASES: Record<VehicleImportField, string[]> = {
   gpsAsset: ['شماره اموال ردیاب', 'کد اموال ردیاب', 'شماره ردیاب', 'gps asset', 'gps tag', 'tracker asset'],
   active: ['وضعیت خودرو', 'وضعیت فعالیت', 'فعال یا غیرفعال', 'active', 'vehicle status'],
   vehicleNotes: ['توضیحات خودرو', 'یادداشت خودرو', 'vehicle notes'],
-  inspectedAt: ['تاریخ و ساعت بازرسی', 'زمان بازرسی', 'تاریخ بازرسی', 'تاریخ انجام بازرسی', 'تاریخ بررسی', 'inspection date', 'inspection datetime', 'inspected at', 'تاریخ', 'date'],
+  inspectedAt: ['تاریخ بازرسی شمسی', 'تاریخ و ساعت بازرسی', 'زمان بازرسی', 'تاریخ بازرسی', 'تاریخ انجام بازرسی', 'تاریخ بررسی', 'inspection date', 'inspection datetime', 'inspected at', 'تاریخ', 'date'],
   inspectionTime: ['ساعت بازرسی', 'inspection time'],
-  camera: ['وضعیت دوربین', 'نتیجه دوربین', 'camera status'],
+  camera: ['وضعیت بررسی ۱', 'وضعیت بررسی 1', 'وضعیت بررسی ١', 'وضعیت دوربین', 'نتیجه دوربین', 'camera status'],
   gps: ['وضعیت ردیاب در بازرسی', 'وضعیت gps', 'نتیجه ردیاب', 'gps status'],
-  fireExtinguisher: ['وضعیت کپسول', 'کپسول آتش نشانی', 'کپسول', 'fire extinguisher', 'extinguisher status'],
-  lights: ['وضعیت چراغ ها', 'وضعیت چراغ', 'چراغ ها', 'چراغ', 'lights status'],
+  fireExtinguisher: ['وضعیت بررسی ۲', 'وضعیت بررسی 2', 'وضعیت بررسی ٢', 'وضعیت کپسول', 'کپسول آتش نشانی', 'کپسول', 'fire extinguisher', 'extinguisher status'],
+  lights: ['وضعیت بررسی ۳', 'وضعیت بررسی 3', 'وضعیت بررسی ٣', 'وضعیت چراغ ها', 'وضعیت چراغ', 'چراغ ها', 'چراغ', 'lights status'],
+  inspectionResult: ['نتیجه بازرسی', 'نتیجه بررسی', 'inspection result'],
   shift: ['شیفت بازرسی', 'شیفت کاری', 'شیفت', 'کیسه', 'shift'],
-  recordingStart: ['شروع بازه ضبط', 'تاریخ شروع ضبط', 'تاریخ شروع', 'تاریخ و ساعت شروع ضبط', 'شروع ضبط دوربین', 'شروع ضبط', 'recording start', 'recording from', 'start date', 'start datetime'],
+  recordingStart: ['تاریخ شروع بازه ضبط میلادی', 'تاریخ شروع بازه ضبط', 'شروع بازه ضبط', 'تاریخ شروع ضبط', 'تاریخ شروع', 'تاریخ و ساعت شروع ضبط', 'شروع ضبط دوربین', 'شروع ضبط', 'recording start', 'recording from', 'start date', 'start datetime'],
   recordingStartTime: ['ساعت شروع', 'زمان شروع', 'ساعت شروع ضبط', 'زمان شروع ضبط', 'start time', 'recording start time'],
-  recordingEnd: ['پایان بازه ضبط', 'تاریخ پایان ضبط', 'تاریخ پایان', 'تاریخ و ساعت پایان ضبط', 'پایان ضبط دوربین', 'پایان ضبط', 'recording end', 'recording to', 'end date', 'end datetime'],
+  recordingEnd: ['تاریخ پایان بازه ضبط میلادی', 'تاریخ پایان بازه ضبط', 'پایان بازه ضبط', 'تاریخ پایان ضبط', 'تاریخ پایان', 'تاریخ و ساعت پایان ضبط', 'پایان ضبط دوربین', 'پایان ضبط', 'recording end', 'recording to', 'end date', 'end datetime'],
   recordingEndTime: ['ساعت پایان', 'زمان پایان', 'ساعت پایان ضبط', 'زمان پایان ضبط', 'end time', 'recording end time'],
   inspectorName: ['نام بازرس', 'بازرس خودرو', 'بازرس', 'inspector name', 'inspector'],
   inspectionType: ['نوع بازرسی', 'نوع بازدید', 'inspection type'],
   reason: ['دلیل بازرسی', 'علت بازرسی', 'دلیل فوق العاده', 'inspection reason'],
-  inspectionNotes: ['توضیحات بازرسی', 'یادداشت بازرسی', 'inspection notes', 'inspection remarks'],
+  inspectionNotes: ['توضیحات بازرسی', 'یادداشت بازرسی', 'توضیحات', 'inspection notes', 'inspection remarks'],
 };
 
 function normalizedHeader(value: unknown): string {
@@ -349,10 +352,17 @@ export function parseVehicleImportTime(value: unknown): string {
 function parseStatus(value: unknown): 'ok' | 'faulty' | 'missing' | 'na' {
   const text = normalizedHeader(value);
   if (!text) return 'na';
-  if (['عدم تایید', 'تایید نشده', 'غیرفعال', 'faulty', 'broken', 'fail', 'failed', 'معیوب', 'خراب', 'نقص', 'نامناسب'].some((word) => text.includes(normalizedAlias(word)))) return 'faulty';
+  if (['عدم تایید', 'تایید نشده', 'خیر', 'غیرفعال', 'faulty', 'broken', 'fail', 'failed', 'معیوب', 'خراب', 'نقص', 'نامناسب'].some((word) => text.includes(normalizedAlias(word)))) return 'faulty';
   if (['missing', 'مفقود', 'ندارد', 'ناموجود'].some((word) => text.includes(normalizedAlias(word)))) return 'missing';
-  if (['ok', 'good', 'healthy', 'pass', 'passed', 'سالم', 'مناسب', 'تایید', 'تأیید', 'فعال', 'روشن', 'دارد'].some((word) => text.includes(normalizedAlias(word)))) return 'ok';
+  if (['ok', 'good', 'healthy', 'pass', 'passed', 'سالم', 'مناسب', 'تایید', 'تأیید', 'فعال', 'روشن', 'دارد', 'بله'].some((word) => text.includes(normalizedAlias(word)))) return 'ok';
   return 'na';
+}
+
+function parseInspectionResult(value: unknown): 'passed' | 'failed' | '' {
+  const text = normalizedAlias(cellText(value));
+  if (['دارای نقص', 'نقص دار', 'معیوب', 'failed', 'fail'].some((word) => text.includes(normalizedAlias(word)))) return 'failed';
+  if (['سالم', 'بدون نقص', 'passed', 'pass'].some((word) => text.includes(normalizedAlias(word)))) return 'passed';
+  return '';
 }
 
 function parseActive(value: unknown): boolean | null {
@@ -446,7 +456,7 @@ export function buildVehicleImportCandidates(
     const inspectionTimeCell = mappedCell(row, mapping, 'inspectionTime');
     const inspectionTime = parseTimeCell(inspectionTimeCell);
     const inspectionFields: VehicleImportField[] = [
-      'inspectedAt', 'inspectionTime', 'camera', 'gps', 'fireExtinguisher', 'lights', 'shift',
+      'inspectedAt', 'inspectionTime', 'camera', 'gps', 'fireExtinguisher', 'lights', 'inspectionResult', 'shift',
       'recordingStart', 'recordingStartTime', 'recordingEnd', 'recordingEndTime',
       'inspectorName', 'inspectionType', 'reason', 'inspectionNotes',
     ];
@@ -476,16 +486,19 @@ export function buildVehicleImportCandidates(
         : parseTimeCell(recordingEndTimeCell);
       const recordingStartTimeParsed = recordingStartTimeParsedFromCell || (recordingStartDate?.hasTime ? timeFromDate(recordingStartDate.date) : null);
       const recordingEndTimeParsed = recordingEndTimeParsedFromCell || (recordingEndDate?.hasTime ? timeFromDate(recordingEndDate.date) : null);
-      const recordingStartTime = recordingStartTimeParsed ? formatTime(recordingStartTimeParsed) : '';
-      const recordingEndTime = recordingEndTimeParsed ? formatTime(recordingEndTimeParsed) : '';
+      const recordingStartTime = recordingStartTimeParsed ? formatTime(recordingStartTimeParsed) : recordingStartDate ? '00:00:00' : '';
+      const recordingEndTime = recordingEndTimeParsed ? formatTime(recordingEndTimeParsed) : recordingEndDate ? '23:59:59' : '';
       const recordingStart = recordingStartDate?.dateKey || '';
       const recordingEnd = recordingEndDate?.dateKey || '';
       if (cellText(recordingStartCell) && !recordingStartDate) inspectionErrors.push('تاریخ شروع ضبط معتبر نیست.');
       if (cellText(recordingEndCell) && !recordingEndDate) inspectionErrors.push('تاریخ پایان ضبط معتبر نیست.');
       if (mapping.recordingStartTime !== mapping.recordingStart && cellText(recordingStartTimeCell) && !recordingStartTimeParsedFromCell) inspectionErrors.push('ساعت شروع ضبط معتبر نیست.');
       if (mapping.recordingEndTime !== mapping.recordingEnd && cellText(recordingEndTimeCell) && !recordingEndTimeParsedFromCell) inspectionErrors.push('ساعت پایان ضبط معتبر نیست.');
+      if ((recordingStartDate && !recordingStartTimeParsed) || (recordingEndDate && !recordingEndTimeParsed)) {
+        warnings.push('ساعت بازه ضبط در فایل نیست؛ شروع روز ۰۰:۰۰ و پایان روز ۲۳:۵۹:۵۹ در نظر گرفته می‌شود.');
+      }
       if (!recordingStart || !recordingEnd || !recordingStartTime || !recordingEndTime) {
-        inspectionErrors.push('بازه ضبط باید تاریخ و ساعت شروع و پایان کامل داشته باشد.');
+        inspectionErrors.push('بازه ضبط باید تاریخ شروع و پایان کامل داشته باشد.');
       } else if (`${recordingStart} ${recordingStartTime}` > `${recordingEnd} ${recordingEndTime}`) {
         inspectionErrors.push('زمان شروع ضبط نمی‌تواند بعد از زمان پایان باشد.');
       }
@@ -507,6 +520,7 @@ export function buildVehicleImportCandidates(
         gps: parseStatus(gpsRaw),
         fireExtinguisher: parseStatus(extinguisherRaw),
         lights: parseStatus(lightsRaw),
+        result: parseInspectionResult(mappedCell(row, mapping, 'inspectionResult')),
         shift,
         recordingStart,
         recordingStartTime,
@@ -576,6 +590,9 @@ function headerFieldScore(header: unknown, field: VehicleImportField): number {
   return HEADER_ALIASES[field].reduce((best, aliasText) => {
     const alias = normalizedAlias(aliasText);
     if (!alias) return best;
+    if (field === 'inspectionNotes' && alias === normalizedAlias('توضیحات')) {
+      return value === alias ? Math.max(best, 4) : best;
+    }
     if (field === 'inspectedAt' && (alias === 'date' || alias === 'تاریخ')) {
       return value === alias || new RegExp(`^${alias}\\d+$`).test(value) ? Math.max(best, 3) : best;
     }
@@ -675,7 +692,7 @@ function plateKeyForImport(plate: Plate | null): string {
 }
 
 function hasInspectionEvidence(headers: unknown[]): boolean {
-  return (['inspectionTime', 'camera', 'gps', 'fireExtinguisher', 'lights', 'shift',
+  return (['inspectionTime', 'camera', 'gps', 'fireExtinguisher', 'lights', 'inspectionResult', 'shift',
     'recordingStart', 'recordingStartTime', 'recordingEnd', 'recordingEndTime',
     'inspectorName', 'inspectionType', 'reason', 'inspectionNotes'] as VehicleImportField[])
     .some((field) => matchingColumns(headers, field).length > 0);

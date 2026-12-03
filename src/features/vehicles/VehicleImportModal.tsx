@@ -216,7 +216,7 @@ export function VehicleImportModal({ open, onClose, onImported }: VehicleImportM
     updateCandidate(candidateId, (candidate) => ({
       ...candidate,
       inspection: {
-        inspectedAt: '', camera: 'na', gps: 'na', fireExtinguisher: 'na', lights: 'na', shift: '',
+        inspectedAt: '', camera: 'na', gps: 'na', fireExtinguisher: 'na', lights: 'na', result: '', shift: '',
         recordingStart: '', recordingStartTime: '', recordingEnd: '', recordingEndTime: '',
         inspectorName: '', type: 'regular', reason: '', notes: '',
       },
@@ -233,7 +233,7 @@ export function VehicleImportModal({ open, onClose, onImported }: VehicleImportM
       if (rows.length > 1000) throw new Error('حداکثر ۱۰۰۰ رکورد خودرو و بازرسی در هر درون‌ریزی مجاز است.');
       setBusy(true);
       setState((previous) => ({ ...previous, error: '', preview: null }));
-      const response = await api.previewVehicleImport(state.fileName, rows, true);
+      const response = await api.previewVehicleImport(state.fileName, rows);
       setState((previous) => ({ ...previous, preview: response.preview, hasUnsavedChanges: false, error: '' }));
     } catch (error) {
       setState((previous) => ({
@@ -310,7 +310,7 @@ export function VehicleImportModal({ open, onClose, onImported }: VehicleImportM
     >
       <div className="vehicle-import">
         <div className="notice notice--warn">
-          این مسیر فقط پلاک را با چهار جزء دقیقِ خودروهای موجود تطبیق می‌دهد و هرگز خودروی ناشناخته نمی‌سازد یا مشخصات خودرو را تغییر نمی‌دهد. سابقه بازرسی موجود نیز حذف یا ویرایش نمی‌شود.
+          پلاک خودروهای موجود با چهار جزء دقیق تطبیق داده می‌شود؛ خودروی جدید با پلاک کامل، نام راننده و شماره اموال دوربین ثبت می‌شود. اگر مالک خالی باشد، نام راننده به‌عنوان مالک استفاده می‌شود؛ سابقه و مشخصات خودروهای موجود بازنویسی نمی‌شوند.
         </div>
 
         <Field label="انتخاب فایل اکسل" hint="فرمت XLS یا XLSX، حداکثر ۱۵ مگابایت؛ همه برگه‌ها به‌طور خودکار تحلیل می‌شوند.">
@@ -381,9 +381,9 @@ export function VehicleImportModal({ open, onClose, onImported }: VehicleImportM
                 <h3 className="vehicle-import__heading">اصلاح ردیف پیش از ثبت</h3>
                 {selectedCandidate ? (
                   <>
-                    <div className="notice notice--info">مشخصات خودرو از دیتابیس فقط‌خواندنی است؛ اصلاحات زیر فقط روی ردیف بازرسی اعمال می‌شود. پس از ویرایش، پیش‌نمایش را دوباره بسازید.</div>
+                    <div className="notice notice--info">مشخصات خودروهای موجود فقط‌خواندنی است؛ ردیف‌های خودروهای جدید با اطلاعات فایل ثبت می‌شوند. اصلاحات زیر روی ردیف بازرسی اعمال می‌شود. پس از ویرایش، پیش‌نمایش را دوباره بسازید.</div>
                     <div className="form-grid">
-                      <Field label="پلاک برای تطبیق دقیق" hint="برای پلاک با حرف ضمنی ع، عددها و جداکننده‌ها را وارد کنید؛ خودروی ناشناخته ساخته نمی‌شود.">
+                      <Field label="پلاک برای تطبیق دقیق" hint="برای خودروهای جدید، پلاک کامل و شماره اموال دوربین را در فایل وارد کنید.">
                         <Input value={formatVehicleImportPlate(selectedCandidate.plate)} onChange={(event) => {
                           const plate = parseVehicleImportPlateText(event.target.value);
                           updateCandidate(selectedCandidate.candidateId || '', (candidate) => ({
@@ -465,7 +465,7 @@ export function VehicleImportModal({ open, onClose, onImported }: VehicleImportM
                       <td className="small">
                         {row.inspection ? <>
                           <div>شیفت {row.inspection.shift || 'نامشخص'} · دوربین {statusLabel(row.inspection.camera)} · ردیاب {statusLabel(row.inspection.gps)}</div>
-                          <div>کپسول {statusLabel(row.inspection.fireExtinguisher)} · چراغ {statusLabel(row.inspection.lights)}</div>
+                          <div>کپسول {statusLabel(row.inspection.fireExtinguisher)} · چراغ {statusLabel(row.inspection.lights)} · نتیجه فایل {row.inspection.result === 'failed' ? 'دارای نقص' : row.inspection.result === 'passed' ? 'سالم' : 'نامشخص'}</div>
                           <div className="tiny muted">ضبط: {toFaDigits(row.inspection.recordingStart || '—')} {toFaDigits(row.inspection.recordingStartTime || '')} تا {toFaDigits(row.inspection.recordingEnd || '—')} {toFaDigits(row.inspection.recordingEndTime || '')}</div>
                           <div className="tiny muted">بازرس: {row.inspection.inspectorName || 'نامشخص'} · نوع: {row.inspection.type === 'early' ? 'فوق‌العاده' : 'دوره‌ای'}</div>
                           {row.inspection.reason ? <div className="tiny muted">دلیل: {row.inspection.reason}</div> : null}
@@ -483,7 +483,7 @@ export function VehicleImportModal({ open, onClose, onImported }: VehicleImportM
                 </tbody>
               </table>
             </div>
-            <div className="notice notice--info">ردیف‌های ناشناخته، ناقص یا تکراری ثبت نمی‌شوند. ساعت‌های ضبط و وضعیت تجهیزات در پیش‌نمایش نمایش داده شده‌اند. پیش از تأیید، همه خطاها و مغایرت‌ها را بررسی کنید.</div>
+            <div className="notice notice--info">خودروی جدید بدون شماره اموال دوربین ثبت نمی‌شود؛ مالک خالی از نام راننده پر می‌شود. ردیف‌های ناقص یا تکراری ثبت نمی‌شوند. ساعت‌های بازه ضبطِ فاقد ساعت به‌صورت کل روز در نظر گرفته می‌شود؛ پیش از تأیید، پیش‌نمایش را بررسی کنید.</div>
             <div className="form-grid">
               <Field label="دلیل تأیید درون‌ریزی" required hint="این دلیل در گزارش ممیزی ثبت می‌شود.">
                 <Textarea value={state.auditReason} onChange={(event) => setState((previous) => ({ ...previous, auditReason: event.target.value }))} maxLength={2000} placeholder="منبع فایل، دوره سوابق یا مجوز انجام درون‌ریزی را بنویسید." disabled={busy} />
