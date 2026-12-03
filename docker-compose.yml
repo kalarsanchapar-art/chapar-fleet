@@ -1,0 +1,51 @@
+# اجرای آزمایشی روی سیستم خودتان با Docker
+#   docker compose up --build
+#   سپس http://localhost:8080
+# روی ابر آروان، این فایل لازم نیست؛ سرویس کانتینر خودش اپ را اجرا می‌کند
+# و دیتابیس از سرویس دیتابیس ابر آروان می‌آید.
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: chapar-local
+      MYSQL_DATABASE: chapar
+    ports:
+      - '3306:3306'
+    volumes:
+      - dbdata:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-pchapar-local']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: '8080'
+      DB_HOST: db
+      DB_PORT: '3306'
+      DB_USER: root
+      DB_PASSWORD: chapar-local
+      DB_NAME: chapar
+      DB_AUTO_SCHEMA: '1'
+      TRUST_PROXY: '1'
+      ALLOWED_ORIGINS: http://localhost:8080
+      APP_ORIGIN: http://localhost:8080
+      JWT_SECRET: local-docker-secret-please-change-it-32chars
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: admin1234
+      ADMIN_EMAIL: admin@chapar.ir
+      ADMIN_NAME: مدیر سامانه
+    ports:
+      - '8080:8080'
+
+volumes:
+  dbdata:

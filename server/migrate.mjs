@@ -1,0 +1,142 @@
+import 'dotenv/config';
+import fs from 'node:fs';
+import { createDatabaseIfMissing, exec, query, run, DB_NAME } from './db.mjs';
+import { hashPassword } from './auth.mjs';
+import { DEFAULT_ROLE_PERMISSIONS } from './permissions.mjs';
+import { passwordIssues } from './security.mjs';
+
+/* ─────────────────────────────────────────────────────────────
+   ساخت و به‌روزرسانی خودکار ساختار دیتابیس
+   این کار هم موقع «npm run db:setup» و هم موقع روشن‌شدن سرور
+   اجرا می‌شود تا نیازی به یادآوری دستور نباشد و خطاهای
+   «جدول/ستون وجود ندارد» پیش نیاید.
+   ───────────────────────────────────────────────────────────── */
+
+const ADMIN_USERNAME = String(process.env.ADMIN_USERNAME || 'admin').trim().toLowerCase();
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin1234';
+const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+const ADMIN_NAME = process.env.ADMIN_NAME || 'مدیر سامانه';
+
+const COLUMNS = [
+  ['users', 'email', "VARCHAR(160) NOT NULL DEFAULT ''"],
+  ['app_settings', 'theme_mode', "VARCHAR(8) NOT NULL DEFAULT 'light'"],
+  ['app_settings', 'density', "VARCHAR(12) NOT NULL DEFAULT 'comfortable'"],
+];
+
+function nowSql() {
+  return new Date().toISOString().slice(0, 19).replace('T', ' ');
+}
+
+function schemaStatements() {
+  const schema = fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
+  return schema
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map((statement) => statement.trim())
+    .filter(Boolean);
+}
+
+async function ensureColumn(table, column, definition) {
+  try {
+    await exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    return true;
+  } catch (error) {
+    if (/duplicate column/i.test(String(error?.message || ''))) return false;
+    throw error;
+  }
+}
+
+/** ساخت جداول، افزودن ستون‌های تازه، تنظیمات پیش‌فرض و کاربر مدیر. */
+export async function ensureSchema({ log = () => undefined } = {}) {
+  log(`بررسی دیتابیس «${DB_NAME}»…`);
+  await createDatabaseIfMissing();
+
+  for (const statement of schemaStatements()) {
+    await exec(statement);
+  }
+
+  for (const [table, column, definition] of COLUMNS) {
+    if (await ensureColumn(table, column, definition)) {
+      log(`ستون ${table}.${column} اضافه شد.`);
+    }
+  }
+
+  const settings = await query('SELECT id FROM app_settings WHERE id = 1');
+  if (settings.length === 0) {
+    await run(
+      'INSERT INTO app_settings (id, company_name, system_name, logo_letter, theme_mode, density) VALUES (1,?,?,?,?,?)',
+      ['شرکت کالا رسان چاپار', 'سامانه پایش ناوگان', 'چ', 'light', 'comfortable'],
+    );
+    log('تنظیمات پیش‌فرض ساخته شد.');
+  }
+
+  for (const [roleId, permissions] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
+    for (const permission of permissions) {
+      await run('INSERT IGNORE INTO role_permissions (role_id, permission) VALUES (?,?)', [
+        roleId,
+        permission,
+      ]);
+    }
+  }
+
+  const users = await query('SELECT id FROM users LIMIT 1');
+  if (users.length === 0) {
+    const issues = passwordIssues(ADMIN_PASSWORD);
+    if (issues.length > 0) {
+      log(`⚠ گذرواژه مدیر ضعیف است (${issues.join('، ')}). پیش از استفاده واقعی آن را عوض کنید.`);
+    }
+    await run(
+      `INSERT INTO users (id, username, email, password_hash, full_name, role_id, phone, active, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?)`,
+      [
+        'usr-admin',
+        ADMIN_USERNAME,
+        ADMIN_EMAIL,
+        hashPassword(ADMIN_PASSWORD),
+        ADMIN_NAME,
+        'admin',
+        '',
+        1,
+        nowSql(),
+      ],
+    );
+    log(`کاربر مدیر ساخته شد: ${ADMIN_USERNAME}`);
+  }
+
+  return true;
+}
+
+const CONNECTION_CODES = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'ETIMEDOUT',
+  'ECONNRESET',
+  'PROTOCOL_CONNECTION_LOST',
+  'ER_ACCESS_DENIED_ERROR',
+  'ER_DBACCESS_DENIED_ERROR',
+  'ER_BAD_DB_ERROR',
+]);
+
+/** پیام فارسی و قابل‌فهم برای خطاهای دیتابیس. */
+export function databaseHint(error) {
+  const code = String(error?.code || '');
+
+  if (CONNECTION_CODES.has(code)) {
+    if (code === 'ER_ACCESS_DENIED_ERROR') return 'نام کاربری یا گذرواژه MySQL در فایل .env نادرست است.';
+    if (code === 'ER_DBACCESS_DENIED_ERROR') return 'کاربر MySQL اجازه دسترسی به این دیتابیس را ندارد.';
+    if (code === 'ER_BAD_DB_ERROR') return 'دیتابیس با این نام وجود ندارد؛ «npm run db:setup» را اجرا کنید.';
+    return 'MySQL در حال اجرا نیست یا DB_HOST و DB_PORT در .env درست نیستند.';
+  }
+
+  if (code === 'ER_NO_SUCH_TABLE' || code === 'ER_BAD_FIELD_ERROR') {
+    return 'ساختار دیتابیس به‌روز نیست؛ سرور را دوباره اجرا کنید یا «npm run db:setup» را بزنید.';
+  }
+
+  if (code === 'ER_TABLEACCESS_DENIED_ERROR') {
+    return 'کاربر MySQL اجازه ساخت یا تغییر جدول‌ها را ندارد؛ DB_AUTO_SCHEMA را خاموش کنید و ساختار را دستی بسازید.';
+  }
+
+  return 'خطای دیتابیس رخ داد؛ جزئیات دقیق در پنجره سرور (ترمینال) دیده می‌شود.';
+}

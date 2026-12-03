@@ -135,8 +135,14 @@ async function graphRequest(accessToken, path, init = {}) {
 }
 
 async function readAccount(userId) {
-  const rows = await query('SELECT * FROM mail_accounts WHERE user_id = ? LIMIT 1', [userId]);
-  return rows[0] || null;
+  try {
+    const rows = await query('SELECT * FROM mail_accounts WHERE user_id = ? LIMIT 1', [userId]);
+    return rows[0] || null;
+  } catch (error) {
+    /* اگر جدول هنوز ساخته نشده باشد، صفحه ایمیل نباید کل سامانه را خطا کند. */
+    if (String(error?.code || '') === 'ER_NO_SUCH_TABLE') return null;
+    throw error;
+  }
 }
 
 async function writeAccount(userId, { email, accessToken, refreshToken, expiresIn }) {

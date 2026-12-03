@@ -1,6 +1,5 @@
 import 'dotenv/config';
 import express from 'express';
-import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,10 +14,10 @@ import {
 } from './auth.mjs';
 import * as repo from './repository.mjs';
 import * as mail from './mail.mjs';
+import { databaseHint, ensureSchema } from './migrate.mjs';
 import { ROLE_IDS } from './permissions.mjs';
 import {
   assertSecureConfig,
-  corsOptions,
   createLoginGuard,
   createRateLimiter,
   isAllowedOrigin,
@@ -32,14 +31,43 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.PORT || 4000);
 
-if (isProduction()) assertSecureConfig();
+assertSecureConfig();
 
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
 app.use(securityHeaders);
-app.use(cors(corsOptions));
+
+/**
+ * CORS: درخواست‌های هم‌دامنه (خود سامانه) و دامنه‌های ALLOWED_ORIGINS مجازند؛
+ * این کار در اجرای محلی، پیش‌نمایش و دامنه واقعی یکسان عمل می‌کند.
+ */
+app.use((req, res, next) => {
+  const origin = String(req.headers.origin || '');
+  const self = `${req.protocol}://${req.get('host')}`;
+
+  if (origin && origin !== self && !isAllowedOrigin(origin)) {
+    res.status(403).json({ message: 'این دامنه اجازه دسترسی به API را ندارد.' });
+    return;
+  }
+
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
+    res.setHeader('Access-Control-Max-Age', '600');
+  }
+
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+
+  next();
+});
+
 app.use(express.json({ limit: '1mb' }));
 
 const fail = (res, message, status = 400) => res.status(status).json({ message });
@@ -133,14 +161,35 @@ function requirePermission(permission) {
 
 /* ── سلامت سرویس ────────────────────────────────────────────── */
 
+/** پاسخ سریع بدون دیتابیس؛ برای بررسی سلامت کانتینر (ArvanCloud / Docker). */
+app.get('/api/ping', (_req, res) => {
+  res.json({ ok: true, at: new Date().toISOString() });
+});
+
+/** وضعیت ساختار دیتابیس که هنگام روشن‌شدن سرور بررسی می‌شود. */
+const schemaState = { ready: false, message: '' };
+
 app.get(
   '/api/health',
   route(async (_req, res) => {
+    const configured = Boolean(String(process.env.DB_HOST || '').trim());
     try {
       await healthCheck();
-      res.json({ ok: true });
-    } catch {
-      res.status(503).json({ ok: false, message: 'اتصال به دیتابیس برقرار نیست.' });
+      res.json({
+        ok: schemaState.ready,
+        database: true,
+        schema: schemaState.ready,
+        configured,
+        message: schemaState.ready ? '' : schemaState.message || 'ساختار دیتابیس آماده نشده است.',
+      });
+    } catch (error) {
+      res.status(503).json({
+        ok: false,
+        database: false,
+        schema: schemaState.ready,
+        configured,
+        message: databaseHint(error),
+      });
     }
   }),
 );
@@ -548,8 +597,8 @@ app.use((error, _req, res, _next) => {
   const status = Number(error?.status) || 500;
 
   if (error?.code) {
-    console.error('[chapar] خطای دیتابیس:', error.code);
-    res.status(503).json({ message: 'ارتباط با دیتابیس برقرار نشد؛ چند لحظه بعد دوباره تلاش کنید.' });
+    console.error('[chapar] خطای دیتابیس:', error.code, error.sqlMessage || error.message || '');
+    res.status(503).json({ message: databaseHint(error) });
     return;
   }
 
@@ -562,12 +611,48 @@ app.use((error, _req, res, _next) => {
   res.status(status).json({ message: error?.publicMessage || error?.message || 'درخواست انجام نشد.' });
 });
 
-app.listen(PORT, () => {
-  console.log(`✔ سرور چاپار روی پورت ${PORT} آماده است — http://localhost:${PORT}`);
-  if (!isProduction()) {
-    console.log('  حالت توسعه: پیام‌های خطا دقیق‌تر گزارش می‌شوند.');
+/** پیش از پذیرش درخواست‌ها، ساختار دیتابیس ساخته و به‌روز می‌شود. */
+async function start() {
+  const dbConfigured = Boolean(String(process.env.DB_HOST || '').trim());
+
+  if (!dbConfigured) {
+    schemaState.ready = false;
+    schemaState.message = 'دیتابیس تنظیم نشده است (DB_HOST در .env یا متغیرهای محیطی نیست).';
+    console.log('ℹ دیتابیس تنظیم نشده است؛ رابط کاربری در حالت محلی (مرورگر) کار می‌کند.');
+  } else if (String(process.env.DB_AUTO_SCHEMA || '1') !== '0') {
+    try {
+      await ensureSchema({ log: (line) => console.log('[chapar-db]', line) });
+      schemaState.ready = true;
+      schemaState.message = '';
+      console.log('✔ ساختار دیتابیس بررسی و آماده شد.');
+    } catch (error) {
+      schemaState.ready = false;
+      schemaState.message = databaseHint(error);
+      console.error('✖ آماده‌سازی دیتابیس انجام نشد:', error?.message || error);
+      console.error(`  ${schemaState.message}`);
+    }
+  } else {
+    try {
+      await healthCheck();
+      schemaState.ready = true;
+    } catch (error) {
+      schemaState.ready = false;
+      schemaState.message = databaseHint(error);
+    }
   }
-  if (!mail.mailConfigured()) {
-    console.log('  صندوق ایمیل اوت‌لوک تنظیم نشده است (MICROSOFT_CLIENT_ID/SECRET/REDIRECT_URI).');
-  }
-});
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`✔ سرور چاپار روی پورت ${PORT} آماده است — http://localhost:${PORT}`);
+    if (!isProduction()) {
+      console.log('  حالت توسعه: پیام‌های خطا دقیق‌تر گزارش می‌شوند.');
+    }
+    if (!mail.mailConfigured()) {
+      console.log('  صندوق ایمیل اوت‌لوک تنظیم نشده است (MICROSOFT_CLIENT_ID/SECRET/REDIRECT_URI).');
+    }
+    if (!schemaState.ready) {
+      console.log(`  ⚠ ${schemaState.message}`);
+    }
+  });
+}
+
+void start();

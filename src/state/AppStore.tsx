@@ -164,7 +164,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [dataSource, setDataSource] = useState<'local' | 'server'>(
     apiClient.getToken() ? 'server' : 'local',
   );
-  const [bootState, setBootState] = useState<'checking' | 'ready'>('checking');
+  const [bootState, setBootState] = useState<'checking' | 'ready' | 'error'>('checking');
+  const [bootMessage, setBootMessage] = useState('');
+  const [bootAttempt, setBootAttempt] = useState(0);
   const [mail, setMail] = useState<MailStatus>({
     configured: false,
     connected: false,
@@ -209,12 +211,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
 
     (async () => {
-      const available = await apiClient.detectServer();
+      setBootState('checking');
+      const probe = await apiClient.probeServer();
       if (cancelled) return;
 
-      if (!available) {
+      /* سرور در دسترس نیست → حالت محلی (بدون دیتابیس) */
+      if (!probe.reachable) {
         setDataSource('local');
         setBootState('ready');
+        return;
+      }
+
+      /* سرور بالاست ولی دیتابیس/ساختار آماده نیست.
+         اگر سرور اصلاً دیتابیس تنظیم‌شده ندارد (مثل پیش‌نمایش)، حالت محلی ادامه می‌یابد. */
+      if (!probe.ok) {
+        if (!probe.configured) {
+          setDataSource('local');
+          setBootState('ready');
+          return;
+        }
+        setDataSource('server');
+        setBootMessage(probe.message || 'سرور پاسخ داد، ولی دیتابیس آماده نیست.');
+        setBootState('error');
         return;
       }
 
@@ -242,7 +260,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [bootAttempt]);
 
   const reloadFromServer = useCallback(async () => {
     if (!apiClient.getToken()) return;
@@ -929,11 +947,49 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ],
   );
 
+  if (bootState === 'error') {
+    return (
+      <div className="boot-splash">
+        <div className="boot-splash__logo">{settings.logoLetter || 'چ'}</div>
+        <div className="boot-error">
+          <div className="boot-error__title">سامانه به دیتابیس وصل نشد</div>
+          <div className="boot-error__text">{bootMessage}</div>
+          <div className="boot-error__text">
+            بررسی کنید MySQL روشن باشد، مقادیر <span className="num">DB_*</span> در فایل{' '}
+            <span className="num">.env</span> درست باشد و سرور را دوباره اجرا کنید. ساختار دیتابیس هنگام
+            روشن‌شدن سرور خودکار ساخته می‌شود؛ اگر باز هم نشد، یک‌بار{' '}
+            <span className="num">npm run db:setup</span> را بزنید. جزئیات دقیق در پنجره سرور (ترمینال)
+            دیده می‌شود.
+          </div>
+          <div className="btn-group mt-14" style={{ justifyContent: 'center' }}>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => setBootAttempt((value) => value + 1)}
+            >
+              تلاش دوباره
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => {
+                setDataSource('local');
+                setBootState('ready');
+              }}
+            >
+              ادامه با داده‌های محلی
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (bootState === 'checking') {
     return (
       <div className="boot-splash">
         <div className="boot-splash__logo">{settings.logoLetter || 'چ'}</div>
-        <div className="boot-splash__text">در حال اتصال به سامانه…</div>
+        <div className="boot-splash__text">در حال بررسی سرور و دیتابیس…</div>
       </div>
     );
   }

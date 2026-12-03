@@ -1014,3 +1014,37 @@
     flex: 1 1 100%;
   }
 }
+
+
+/* ═══ ۱۲) خطای اتصال به دیتابیس (صفحه شروع) ═════════════════ */
+
+.boot-error {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 20px 22px;
+  border-radius: var(--radius);
+  border: 1px solid var(--danger-line);
+  background: var(--danger-bg);
+  text-align: center;
+}
+
+.boot-error__title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--danger);
+  margin-bottom: 8px;
+}
+
+.boot-error__text {
+  font-size: 12px;
+  line-height: 1.95;
+  color: var(--ink-700);
+  margin-top: 6px;
+}
+
+@media (max-width: 720px) {
+  .boot-error {
+    margin: 0 14px;
+    padding: 16px;
+  }
+}

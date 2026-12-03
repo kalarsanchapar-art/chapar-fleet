@@ -1,7 +1,7 @@
 {
   "name": "chapar-fleet",
   "private": true,
-  "version": "1.1.2",
+  "version": "1.2.0",
   "type": "module",
   "description": "سامانه پایش ناوگان و مدیریت بازرسی خودروهای شرکت حمل و نقل چاپار",
   "scripts": {
@@ -15,7 +15,6 @@
     "start": "node server/index.mjs"
   },
   "dependencies": {
-    "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "jsonwebtoken": "^9.0.2",

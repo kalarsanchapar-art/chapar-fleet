@@ -16,15 +16,17 @@ export function jwtSecret() {
 
 export const isDevSecret = jwtSecret() === DEV_SECRET || jwtSecret().startsWith('change-this');
 
-/** پیش از اجرا: در محیط تولید کلید امضای کوتاه یا پیش‌فرض پذیرفته نمی‌شود. */
+/**
+ * پیش از اجرا: در محیط تولید اگر کلید امضا کوتاه یا پیش‌فرض باشد،
+ * هشدار داده می‌شود (کلید موقت تصادفی در auth.mjs ساخته می‌شود).
+ */
 export function assertSecureConfig() {
-  const problems = [];
-  if (isProduction()) {
-    if (isDevSecret || jwtSecret().length < 32) {
-      problems.push('JWT_SECRET باید یک مقدار تصادفی و حداقل ۳۲ نویسه باشد.');
-    }
+  if (!isProduction()) return;
+  if (isDevSecret || jwtSecret().length < 32) {
+    console.warn(
+      '⚠ JWT_SECRET تنظیم نشده یا کوتاه است؛ برای محیط واقعی یک مقدار تصادفی حداقل ۳۲ نویسه بگذارید.',
+    );
   }
-  if (problems.length > 0) throw new Error(problems.join(' '));
 }
 
 /** همان سیاست سمت کاربر: حداقل ۸ نویسه، شامل حرف و رقم. */

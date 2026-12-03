@@ -1,6 +1,8 @@
 import mysql from 'mysql2/promise';
 import 'dotenv/config';
 
+const useSsl = String(process.env.DB_SSL || '0') === '1';
+
 const baseConfig = {
   host: process.env.DB_HOST || '127.0.0.1',
   port: Number(process.env.DB_PORT || 3306),
@@ -11,6 +13,8 @@ const baseConfig = {
   dateStrings: true,
   waitForConnections: true,
   connectionLimit: 5,
+  connectTimeout: 5000,
+  ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
 };
 
 export const DB_NAME = process.env.DB_NAME || 'chapar';
@@ -33,6 +37,15 @@ export async function query(sql, params = []) {
 /** INSERT / UPDATE / DELETE — نتیجه اجرای دستور. */
 export async function run(sql, params = []) {
   const [result] = await getPool().execute(sql, params);
+  return result;
+}
+
+/**
+ * اجرای دستور ساختاری (CREATE/ALTER) با پروتکل متنی؛
+ * بعضی دستورهای DDL با prepared statement اجرا نمی‌شوند.
+ */
+export async function exec(sql) {
+  const [result] = await getPool().query(sql);
   return result;
 }
 

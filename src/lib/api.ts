@@ -118,8 +118,19 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return payload as T;
 }
 
-/** بررسی می‌کند سرور API واقعاً بالاست (نه فقط یک صفحه HTML). */
-export async function detectServer(timeoutMs = 2500): Promise<boolean> {
+export interface ServerProbe {
+  /** آیا سرور Node به درخواست پاسخ داد */
+  reachable: boolean;
+  /** آیا دیتابیس و ساختار آن آماده است */
+  ok: boolean;
+  /** آیا سرور اصلاً دیتابیس تنظیم‌شده دارد (DB_HOST) */
+  configured: boolean;
+  /** پیام قابل‌فهم برای کاربر (از پاسخ /api/health) */
+  message: string;
+}
+
+/** بررسی می‌کند سرور API واقعاً بالاست و دیتابیس آماده است (نه فقط یک صفحه HTML). */
+export async function probeServer(timeoutMs = 4000): Promise<ServerProbe> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -127,14 +138,29 @@ export async function detectServer(timeoutMs = 2500): Promise<boolean> {
       signal: controller.signal,
       headers: { Accept: 'application/json' },
     });
-    if (!response.ok) return false;
-    const payload = (await response.json()) as { ok?: boolean };
-    return Boolean(payload && payload.ok === true);
+    const payload = (await response.json().catch(() => null)) as
+      | { ok?: boolean; message?: string; configured?: boolean }
+      | null;
+
+    if (!payload || typeof payload !== 'object') {
+      return { reachable: false, ok: false, configured: false, message: '' };
+    }
+
+    return {
+      reachable: true,
+      ok: payload.ok === true,
+      configured: payload.configured === true,
+      message: String(payload.message || ''),
+    };
   } catch {
-    return false;
+    return { reachable: false, ok: false, configured: false, message: '' };
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+export async function detectServer(timeoutMs = 2500): Promise<boolean> {
+  return (await probeServer(timeoutMs)).ok;
 }
 
 export const api = {
