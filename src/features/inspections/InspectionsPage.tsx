@@ -75,7 +75,6 @@ export function InspectionsPage() {
     'راننده',
     'شیفت',
     'دوربین',
-    'ردیاب',
     'کپسول',
     'چراغ‌ها',
     'نتیجه',
@@ -95,7 +94,6 @@ export function InspectionsPage() {
         vehicle?.driverName ?? item.driverSnapshot,
         shiftLabel(item.shift),
         EQUIPMENT_LABELS.camera + ': ' + item.camera,
-        EQUIPMENT_LABELS.gps + ': ' + item.gps,
         EQUIPMENT_LABELS.fireExtinguisher + ': ' + item.fireExtinguisher,
         EQUIPMENT_LABELS.lights + ': ' + item.lights,
         item.result === 'passed' ? 'قبول' : 'دارای نقص',
@@ -158,7 +156,7 @@ export function InspectionsPage() {
     },
     {
       key: 'equipment',
-      header: 'تجهیزات (دوربین / ردیاب / کپسول / چراغ)',
+      header: 'تجهیزات (دوربین / کپسول / چراغ)',
       render: (item) => (
         <div className="status-row">
           {EQUIPMENT_KEYS.map((key) => (

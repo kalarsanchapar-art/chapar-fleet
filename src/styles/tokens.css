@@ -15,8 +15,19 @@
   --blue-100: #dbe9f7;
   --blue-50: #eef5fc;
 
+  /* برند همیشه‌تیره (پس‌زمینه منو و سرصفحه‌ها) — با applyTheme هم به‌روز می‌شود */
+  --brand-950: #061426;
+  --brand-900: #0a1f38;
+  --brand-800: #0b2340;
+  --brand-700: #0d2a4a;
+  --brand-600: #22558c;
+
   /* neutrals */
   --white: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f8fafd;
+  --surface-glass: rgba(255, 255, 255, 0.97);
+  --surface-hover: rgba(255, 255, 255, 0.6);
   --bg: #f4f7fb;
   --bg-deep: #eaeff7;
   --ink-900: #0f1c2e;

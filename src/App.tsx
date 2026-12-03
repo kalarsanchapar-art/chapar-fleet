@@ -13,6 +13,7 @@ import { InspectionNewPage } from './features/inspections/InspectionNewPage';
 import { PlateSearchPage } from './features/plate-search/PlateSearchPage';
 import { SchedulePage } from './features/schedule/SchedulePage';
 import { ReportsPage } from './features/reports/ReportsPage';
+import { MailPage } from './features/mail/MailPage';
 import { UsersPage } from './features/admin/UsersPage';
 import { RolesPage } from './features/admin/RolesPage';
 import { ActivityLogsPage } from './features/admin/ActivityLogsPage';
@@ -93,6 +94,14 @@ export default function App() {
               element={
                 <RequirePermission permission="reports.view">
                   <ReportsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="mail"
+              element={
+                <RequirePermission permission="mail.view">
+                  <MailPage />
                 </RequirePermission>
               }
             />

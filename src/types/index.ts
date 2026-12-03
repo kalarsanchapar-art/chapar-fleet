@@ -14,6 +14,7 @@ export type Permission =
   | 'schedule.view'
   | 'reports.view'
   | 'reports.export'
+  | 'mail.view'
   | 'admin.users'
   | 'admin.roles'
   | 'admin.logs'
@@ -21,9 +22,17 @@ export type Permission =
 
 export type RolePermissions = Record<RoleId, Permission[]>;
 
+/** حالت نمایش: روشن، تاریک یا هماهنگ با تنظیمات سیستم‌عامل */
+export type ThemeMode = 'light' | 'dark' | 'auto';
+
+/** تراکم چیدمان: راحت (لمسی) یا فشرده (دسکتاپ) */
+export type Density = 'comfortable' | 'compact';
+
 export interface User {
   id: string;
   username: string;
+  /** نشانی ایمیل سازمانی؛ ورود با ایمیل هم امکان‌پذیر است */
+  email: string;
   password: string; // demo only — a real deployment authenticates on the server
   fullName: string;
   roleId: RoleId;
@@ -74,7 +83,8 @@ export interface Inspection {
   plateSnapshot: string;
   driverSnapshot: string;
   camera: EquipmentStatus;
-  gps: EquipmentStatus;
+  /** فقط برای سابقه‌های قدیمی؛ وضعیت ردیاب بررسی نمی‌شود و همیشه «na» است. */
+  gps?: EquipmentStatus;
   fireExtinguisher: EquipmentStatus;
   lights: EquipmentStatus;
   shift: Shift;
@@ -100,8 +110,11 @@ export type ActivityAction =
   | 'role.update'
   | 'auth.login'
   | 'auth.logout'
+  | 'auth.failed'
   | 'report.export'
-  | 'settings.update';
+  | 'settings.update'
+  | 'mail.connect'
+  | 'mail.disconnect';
 
 export interface ActivityLog {
   id: string;
@@ -110,7 +123,15 @@ export interface ActivityLog {
   userName: string;
   action: ActivityAction;
   description: string;
-  entityType: 'inspection' | 'vehicle' | 'user' | 'role' | 'session' | 'report' | 'settings';
+  entityType:
+    | 'inspection'
+    | 'vehicle'
+    | 'user'
+    | 'role'
+    | 'session'
+    | 'report'
+    | 'settings'
+    | 'mail';
   entityId: string;
 }
 
@@ -139,4 +160,45 @@ export interface AppSettings {
   logoLetter: string;
   primaryColor: string;
   accentColor: string;
+  themeMode: ThemeMode;
+  density: Density;
+}
+
+/* ── صندوق ایمیل سازمانی (اتصال به اوت‌لوک) ─────────────────── */
+
+export interface MailStatus {
+  /** آیا سرور با تنظیمات اپلیکیشن مایکروسافت پیکربندی شده است */
+  configured: boolean;
+  connected: boolean;
+  accountEmail: string;
+  connectedAt?: string;
+  unreadCount: number;
+  /** پیام راهنمای خطا یا هشدار، در صورت وجود */
+  message?: string;
+}
+
+export interface MailMessage {
+  id: string;
+  subject: string;
+  fromName: string;
+  fromAddress: string;
+  receivedAt: string;
+  preview: string;
+  isRead: boolean;
+  hasAttachments: boolean;
+  webLink: string;
+}
+
+export interface MailMessageDetail extends MailMessage {
+  bodyText: string;
+  toRecipients: string[];
+}
+
+export interface MailInbox {
+  configured: boolean;
+  connected: boolean;
+  accountEmail: string;
+  unreadCount: number;
+  messages: MailMessage[];
+  message?: string;
 }

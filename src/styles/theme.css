@@ -1,0 +1,933 @@
+/* ─────────────────────────────────────────────────────────────
+   تم تاریک، چیدمان فشرده و اجزای تازه
+   (تاریخ زنده، ایمیل سازمانی و شخصی‌سازی پیشرفته)
+   این فایل آخر از همه بارگذاری می‌شود.
+   ───────────────────────────────────────────────────────────── */
+
+/* ═══ ۱) تم تاریک — توکن‌ها ═══════════════════════════════════ */
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --white: #14202d;
+  --surface: #14202d;
+  --surface-2: #101a26;
+  --surface-glass: rgba(16, 26, 38, 0.94);
+  --surface-hover: rgba(255, 255, 255, 0.07);
+
+  --bg: #0b1520;
+  --bg-deep: #0a121c;
+
+  --ink-900: #e8eff8;
+  --ink-800: #d7e2ee;
+  --ink-700: #bdcbd9;
+  --ink-600: #a4b3c3;
+  --ink-500: #8b9bac;
+  --ink-400: #738493;
+
+  --line: #1e2c3b;
+  --line-strong: #2b3c4e;
+
+  --ok: #4ade80;
+  --ok-bg: rgba(34, 197, 94, 0.14);
+  --ok-line: rgba(34, 197, 94, 0.32);
+  --warn: #fbbf24;
+  --warn-bg: rgba(245, 158, 11, 0.16);
+  --warn-line: rgba(245, 158, 11, 0.32);
+  --danger: #fca5a5;
+  --danger-bg: rgba(248, 113, 113, 0.14);
+  --danger-line: rgba(248, 113, 113, 0.32);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 14px 34px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 30px 70px rgba(0, 0, 0, 0.6);
+}
+
+/* ═══ ۲) تم تاریک — رنگ‌های برند روی پس‌زمینه‌های تیره ═══════ */
+
+[data-theme='dark'] .btn--primary {
+  background: var(--brand-800);
+}
+
+[data-theme='dark'] .btn--primary:hover:not(:disabled) {
+  background: var(--brand-700);
+}
+
+[data-theme='dark'] .sidebar {
+  background: linear-gradient(180deg, var(--brand-900) 0%, var(--brand-950) 100%);
+}
+
+[data-theme='dark'] .dash-hero {
+  background: linear-gradient(120deg, var(--brand-900) 0%, var(--brand-700) 55%, var(--brand-600) 100%);
+}
+
+[data-theme='dark'] .dash-hero .btn--primary {
+  background: #f1f8ff;
+  color: #0b1f33;
+}
+
+[data-theme='dark'] .dash-hero .btn--primary:hover {
+  background: #e1eefb;
+}
+
+[data-theme='dark'] .toast {
+  background: var(--brand-900);
+  color: #fff;
+}
+
+[data-theme='dark'] .toast.toast--ok {
+  background: var(--ok);
+  color: #062014;
+}
+
+[data-theme='dark'] .toast.toast--danger {
+  background: var(--danger);
+  color: #2a0b08;
+}
+
+[data-theme='dark'] .toast.toast--warn {
+  background: var(--warn);
+  color: #2a1d02;
+}
+
+[data-theme='dark'] .btn--danger {
+  background: var(--danger);
+  color: #2a0b08;
+}
+
+[data-theme='dark'] .sidebar__badge {
+  background: var(--danger);
+  color: #2a0b08;
+}
+
+[data-theme='dark'] .segmented--ok .segmented__opt--active {
+  background: var(--ok);
+  color: #062014;
+}
+
+[data-theme='dark'] .segmented--danger .segmented__opt--active {
+  background: var(--danger);
+  color: #2a0b08;
+}
+
+[data-theme='dark'] .segmented--warn .segmented__opt--active {
+  background: var(--warn);
+  color: #2a1d02;
+}
+
+[data-theme='dark'] .segmented--neutral .segmented__opt--active {
+  background: var(--ink-500);
+  color: #0b1520;
+}
+
+[data-theme='dark'] .pagination__btn--active,
+[data-theme='dark'] .chip--active,
+[data-theme='dark'] .avatar--navy,
+[data-theme='dark'] .inspection-form__legend-num {
+  background: var(--brand-800);
+  border-color: var(--brand-800);
+  color: #fff;
+}
+
+[data-theme='dark'] .barchart__bar {
+  background: linear-gradient(180deg, var(--brand-600), var(--brand-800));
+}
+
+[data-theme='dark'] .barlist__fill {
+  background: var(--brand-600);
+}
+
+/* پلاک خودرو همیشه مانند پلاک واقعی روشن است */
+[data-theme='dark'] .plate {
+  background: #f5f9fd;
+  border-color: #b9cde0;
+}
+
+[data-theme='dark'] .plate__part,
+[data-theme='dark'] .plate__letter {
+  color: #113049;
+}
+
+[data-theme='dark'] .plate__letter {
+  border-color: #cddff0;
+}
+
+[data-theme='dark'] .plate__region {
+  background: var(--brand-800);
+  color: #fff;
+}
+
+[data-theme='dark'] .stat--ok .stat__icon {
+  background: rgba(34, 197, 94, 0.16);
+}
+
+[data-theme='dark'] .modal__backdrop {
+  background: rgba(2, 8, 14, 0.66);
+}
+
+[data-theme='dark'] .topbar__search input:focus {
+  background: var(--surface);
+}
+
+[data-theme='dark'] .login__panel {
+  background: var(--bg);
+}
+
+/* ═══ ۳) چیدمان فشرده ═══════════════════════════════════════ */
+
+[data-density='compact'] {
+  --page-pad: 18px;
+  --topbar-h: 60px;
+  --sidebar-w: 252px;
+}
+
+[data-density='compact'] .page-head {
+  margin-bottom: 16px;
+}
+
+[data-density='compact'] .stack-16 {
+  gap: 12px;
+}
+
+[data-density='compact'] .grid-2,
+[data-density='compact'] .grid-3,
+[data-density='compact'] .grid-4,
+[data-density='compact'] .grid-dash {
+  gap: 12px;
+}
+
+[data-density='compact'] .card__head {
+  padding: 13px 15px;
+}
+
+[data-density='compact'] .card__body {
+  padding: 14px 15px;
+}
+
+[data-density='compact'] .card__foot {
+  padding: 10px 15px;
+}
+
+[data-density='compact'] .table thead th,
+[data-density='compact'] .table tbody td {
+  padding: 8px 12px;
+}
+
+[data-density='compact'] .stat {
+  padding: 13px 15px;
+}
+
+[data-density='compact'] .input,
+[data-density='compact'] .select,
+[data-density='compact'] .textarea {
+  min-height: 36px;
+}
+
+[data-density='compact'] .btn {
+  height: 36px;
+}
+
+[data-density='compact'] .btn--sm {
+  height: 30px;
+}
+
+/* ═══ ۴) تاریخ و ساعت زنده ═══════════════════════════════════ */
+
+.live-date {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.live-date__btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.live-date__btn:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-xs);
+}
+
+.live-date__clock {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--navy-900);
+  letter-spacing: 0.03em;
+}
+
+.live-date__lines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.4;
+  text-align: right;
+}
+
+.live-date__jalali {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-800);
+  white-space: nowrap;
+}
+
+.live-date__jalali--short {
+  display: none;
+}
+
+.live-date__gregorian {
+  font-size: 10.5px;
+  color: var(--ink-500);
+  white-space: nowrap;
+}
+
+.live-date__btn > .icon {
+  color: var(--ink-400);
+  flex: 0 0 auto;
+}
+
+/* تقویم ماه شمسی */
+.calendar-popover {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 8px);
+  width: 306px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  z-index: 62;
+  padding: 14px;
+  animation: pop-in 160ms ease-out;
+}
+
+.calendar-popover__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.calendar-popover__title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.calendar-popover__nav {
+  display: flex;
+  gap: 4px;
+}
+
+.calendar-popover__btn {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-600);
+  transition: all var(--transition);
+}
+
+.calendar-popover__btn:hover {
+  border-color: var(--blue-400);
+  color: var(--navy-800);
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.calendar-grid__wd {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-400);
+  text-align: center;
+  padding: 4px 0;
+}
+
+.calendar-grid__day {
+  height: 32px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-700);
+  border-radius: 9px;
+}
+
+.calendar-grid__day:hover {
+  background: var(--blue-50);
+}
+
+.calendar-grid__day--today {
+  background: var(--navy-800);
+  color: #fff;
+  font-weight: 800;
+}
+
+[data-theme='dark'] .calendar-grid__day--today {
+  background: var(--brand-800);
+  color: #fff;
+}
+
+.calendar-grid__day--empty {
+  background: transparent;
+}
+
+.calendar-popover__foot {
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--ink-500);
+  line-height: 1.9;
+}
+
+/* ═══ ۵) صفحه ورود — پیام امنیتی ═════════════════════════════ */
+
+.login__secure {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--line-strong);
+  font-size: 11.5px;
+  line-height: 1.9;
+  color: var(--ink-500);
+}
+
+.login__secure .icon {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--blue-400);
+}
+
+/* ═══ ۶) تنظیمات — تم، پالت و امنیت ════════════════════════ */
+
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.theme-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink-600);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: border-color var(--transition), box-shadow var(--transition), color var(--transition);
+}
+
+.theme-option:hover {
+  border-color: var(--blue-400);
+}
+
+.theme-option--active {
+  border-color: var(--blue-400);
+  color: var(--navy-900);
+  box-shadow: 0 0 0 3px var(--blue-50);
+}
+
+.theme-option__preview {
+  width: 100%;
+  height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  overflow: hidden;
+}
+
+.theme-option__preview span {
+  border-radius: 5px;
+  flex: 1;
+}
+
+.theme-option__preview--light {
+  background: #f4f7fb;
+}
+
+.theme-option__preview--light span:first-child {
+  background: #0e2b4d;
+  flex: 0 0 30%;
+}
+
+.theme-option__preview--light span:last-child {
+  background: #ffffff;
+}
+
+.theme-option__preview--dark {
+  background: #0b1520;
+}
+
+.theme-option__preview--dark span:first-child {
+  background: #16324f;
+  flex: 0 0 30%;
+}
+
+.theme-option__preview--dark span:last-child {
+  background: #14202d;
+}
+
+.theme-option__preview--auto {
+  background: linear-gradient(100deg, #f4f7fb 0 49%, #0b1520 51% 100%);
+}
+
+.theme-option__preview--auto span:first-child {
+  background: #0e2b4d;
+  flex: 0 0 30%;
+}
+
+.theme-option__preview--auto span:last-child {
+  background: linear-gradient(100deg, #ffffff 0 49%, #14202d 51% 100%);
+}
+
+.preset-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-700);
+  transition: all var(--transition);
+}
+
+.preset:hover {
+  border-color: var(--blue-400);
+}
+
+.preset--active {
+  border-color: var(--blue-400);
+  box-shadow: 0 0 0 2px var(--blue-50);
+  color: var(--navy-900);
+}
+
+.preset__dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.preset__dots span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.preview-sample {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--line-strong);
+  background: var(--bg);
+}
+
+.security-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.security-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.9;
+  color: var(--ink-600);
+}
+
+.security-row .icon {
+  flex: 0 0 auto;
+  margin-top: 3px;
+  color: var(--blue-400);
+}
+
+/* ═══ ۷) منوی کاربر — پیوند ایمیل ═══════════════════════════ */
+
+.user-menu__item--link {
+  color: var(--ink-700);
+}
+
+.user-menu__item--link:hover {
+  background: var(--blue-50);
+  color: var(--navy-800);
+}
+
+.user-menu__badge {
+  margin-inline-start: auto;
+  background: var(--info);
+  color: var(--surface);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  min-width: 20px;
+  text-align: center;
+}
+
+/* ═══ ۸) صندوق ایمیل سازمانی ════════════════════════════════ */
+
+.mail {
+  display: grid;
+  grid-template-columns: minmax(0, 370px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.mail-list {
+  min-width: 0;
+}
+
+.mail-list .card__body--tight {
+  padding: 0;
+  max-height: 64vh;
+  overflow-y: auto;
+}
+
+.mail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  text-align: right;
+  transition: background var(--transition), box-shadow var(--transition);
+}
+
+.mail-item:last-child {
+  border-bottom: 0;
+}
+
+.mail-item:hover {
+  background: var(--blue-50);
+}
+
+.mail-item--active {
+  background: var(--blue-50);
+  box-shadow: inset -3px 0 0 var(--blue-400);
+}
+
+.mail-item__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mail-item__from {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-700);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-item--unread .mail-item__from {
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.mail-item__dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: var(--blue-400);
+}
+
+.mail-item__time {
+  font-size: 10px;
+  color: var(--ink-400);
+  white-space: nowrap;
+}
+
+.mail-item__subject {
+  font-size: 12px;
+  color: var(--ink-800);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-item--unread .mail-item__subject {
+  font-weight: 600;
+  color: var(--navy-900);
+}
+
+.mail-item__preview {
+  font-size: 11px;
+  color: var(--ink-500);
+  line-height: 1.7;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mail-reader {
+  min-width: 0;
+}
+
+.mail-reader__meta {
+  margin-bottom: 10px;
+  line-height: 1.9;
+}
+
+.mail-reader__body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12.8px;
+  line-height: 2;
+  color: var(--ink-800);
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  max-height: 58vh;
+  overflow-y: auto;
+}
+
+.mail-reader__back {
+  display: none;
+}
+
+.mail-intro,
+.mail-connect {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.mail-connect {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 12px 8px 6px;
+}
+
+.mail-connect__mark {
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  background: var(--blue-50);
+  color: var(--navy-700);
+}
+
+[data-theme='dark'] .mail-connect__mark {
+  color: var(--ink-900);
+}
+
+.mail-intro .empty__icon {
+  margin-bottom: 0;
+}
+
+/* ═══ ۹) زیبایی و واکنش‌گرایی موبایل ════════════════════════ */
+
+@media (max-height: 720px) {
+  .mail-list .card__body--tight {
+    max-height: 54vh;
+  }
+
+  .mail-reader__body {
+    max-height: 48vh;
+  }
+}
+
+@media (max-width: 1100px) {
+  .mail {
+    grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  }
+
+  .live-date__gregorian {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .mail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mail--detail .mail-list {
+    display: none;
+  }
+
+  .mail:not(.mail--detail) .mail-reader {
+    display: none;
+  }
+
+  .mail-reader__back {
+    display: inline-flex;
+  }
+
+  .mail-list .card__body--tight {
+    max-height: none;
+  }
+
+  .mail-reader__body {
+    max-height: none;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 720px) {
+  .page-head {
+    gap: 12px;
+  }
+
+  .page-head__actions {
+    width: 100%;
+  }
+
+  .page-head__actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .card__head {
+    padding: 13px 14px;
+  }
+
+  .card__body {
+    padding: 14px;
+  }
+
+  .live-date__btn {
+    gap: 7px;
+    padding: 5px 8px;
+  }
+
+  .live-date__clock {
+    font-size: 12.5px;
+  }
+
+  .live-date__jalali {
+    font-size: 10.5px;
+  }
+
+  .live-date__jalali--long {
+    display: none;
+  }
+
+  .live-date__jalali--short {
+    display: inline;
+  }
+
+  .live-date__btn > .icon {
+    display: none;
+  }
+
+  .calendar-popover {
+    width: min(88vw, 300px);
+  }
+
+  .theme-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .theme-option {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    text-align: right;
+  }
+
+  .theme-option__preview {
+    width: 70px;
+    flex: 0 0 70px;
+    height: 38px;
+  }
+
+  .dash-hero {
+    padding: 18px;
+  }
+
+  .login__panel {
+    padding-bottom: calc(30px + env(safe-area-inset-bottom));
+  }
+
+  .toast-host {
+    bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+
+  .modal {
+    padding: 10px;
+  }
+
+  .modal__panel {
+    max-height: calc(100dvh - 24px);
+  }
+
+  .modal__foot .btn {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 420px) {
+  .live-date__lines {
+    max-width: 92px;
+  }
+
+  .live-date__jalali {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .topbar {
+    gap: 8px;
+  }
+
+  .topbar__search input {
+    padding-inline-start: 34px;
+    font-size: 12px;
+  }
+}
+
+/* ═══ ۱۰) چاپ ═══════════════════════════════════════════════ */
+
+@media print {
+  .live-date,
+  .user-menu,
+  .topbar__user-wrap {
+    display: none !important;
+  }
+}

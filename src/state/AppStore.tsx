@@ -14,6 +14,7 @@ import type {
   Database,
   EquipmentStatus,
   Inspection,
+  MailStatus,
   Permission,
   Plate,
   RoleId,
@@ -25,7 +26,8 @@ import type {
 } from '../types';
 import { createSeedDatabase } from '../data/seed';
 import { clearSession, loadDatabase, loadSession, saveDatabase, saveSession } from '../lib/storage';
-import { applyTheme, brandTitle, resolveSettings } from '../lib/settings';
+import { applyTheme, brandTitle, resolveSettings, watchSystemTheme } from '../lib/settings';
+import { SESSION_IDLE_MS, checkPasswordStrength } from '../lib/security';
 import { setReportBrand } from '../lib/export';
 import * as apiClient from '../lib/api';
 import { createId } from '../lib/ids';
@@ -57,7 +59,6 @@ export interface NewVehicleInput {
 export interface NewInspectionInput {
   vehicleId: string;
   camera: EquipmentStatus;
-  gps: EquipmentStatus;
   fireExtinguisher: EquipmentStatus;
   lights: EquipmentStatus;
   shift: Shift;
@@ -71,6 +72,7 @@ export interface NewInspectionInput {
 export interface NewUserInput {
   fullName: string;
   username: string;
+  email: string;
   password: string;
   roleId: RoleId;
   phone: string;
@@ -113,7 +115,10 @@ interface AppContextValue {
   settings: AppSettings;
   updateSettings: (patch: Partial<AppSettings>) => MutationResult;
   serverMode: boolean;
-  login: (username: string, password: string) => Promise<MutationResult>;
+  /** وضعیت صندوق ایمیل سازمانی (اوت‌لوک) و شمار پیام‌های خوانده‌نشده */
+  mail: MailStatus;
+  refreshMail: () => Promise<void>;
+  login: (identifier: string, password: string) => Promise<MutationResult>;
   logout: () => void;
   addVehicle: (input: NewVehicleInput) => VehicleResult;
   updateVehicle: (id: string, input: NewVehicleInput) => MutationResult;
@@ -160,6 +165,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     apiClient.getToken() ? 'server' : 'local',
   );
   const [bootState, setBootState] = useState<'checking' | 'ready'>('checking');
+  const [mail, setMail] = useState<MailStatus>({
+    configured: false,
+    connected: false,
+    accountEmail: '',
+    unreadCount: 0,
+  });
 
   useEffect(() => {
     if (dataSource === 'local') saveDatabase(db);
@@ -186,6 +197,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       name: brandTitle(settings),
       logo: settings.logoDataUrl || settings.logoLetter || 'چ',
     });
+
+    /* در حالت «هماهنگ با سیستم»، تغییر تم سیستم‌عامل فوراً اعمال می‌شود. */
+    if (settings.themeMode !== 'auto') return undefined;
+    return watchSystemTheme(() => applyTheme(settings));
   }, [settings]);
 
   /* ── تشخیص حالت سرور / محلی ─────────────────────────────── */
@@ -239,12 +254,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  /** وضعیت صندوق ایمیل را از سرور می‌خواند (برای نشان کنار منو). */
+  const refreshMail = useCallback(async () => {
+    if (dataSource !== 'server' || !apiClient.getToken()) {
+      setMail({ configured: false, connected: false, accountEmail: '', unreadCount: 0 });
+      return;
+    }
+    try {
+      setMail(await apiClient.api.mailStatus());
+    } catch {
+      setMail((prev) => ({ ...prev, unreadCount: 0 }));
+    }
+  }, [dataSource]);
+
+  useEffect(() => {
+    if (!session || dataSource !== 'server') {
+      setMail({ configured: false, connected: false, accountEmail: '', unreadCount: 0 });
+      return undefined;
+    }
+    void refreshMail();
+    const timer = window.setInterval(() => void refreshMail(), 5 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [session, dataSource, refreshMail]);
+
   const syncSave = useCallback(
     (operation: () => Promise<apiClient.DataResponse>) => {
       if (dataSource !== 'server') return;
       void operation()
         .then((payload) => setDb(payload.data))
         .catch((error: unknown) => {
+          if (error instanceof apiClient.ApiError && error.status === 401) {
+            apiClient.clearToken();
+            setSession(null);
+            setToast({
+              id: Date.now(),
+              text: 'نشست شما منقضی شده است؛ دوباره وارد شوید.',
+              tone: 'warn',
+            });
+            return;
+          }
           const message =
             error instanceof Error ? error.message : 'ذخیره‌سازی روی سرور انجام نشد.';
           setToast({ id: Date.now(), text: message, tone: 'danger' });
@@ -303,10 +351,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const login = useCallback(
-    async (username: string, password: string): Promise<MutationResult> => {
+    async (identifier: string, password: string): Promise<MutationResult> => {
+      const cleanIdentifier = identifier.trim().toLowerCase();
+
       if (dataSource === 'server') {
         try {
-          const payload = await apiClient.api.login(username.trim(), password);
+          const payload = await apiClient.api.login(cleanIdentifier, password);
           apiClient.setToken(payload.token, payload.user.id);
           setDb(payload.data);
           setSession({ userId: payload.user.id, at: new Date().toISOString() });
@@ -319,10 +369,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      const cleanUsername = username.trim().toLowerCase();
-      const user = db.users.find((u) => u.username.toLowerCase() === cleanUsername);
+      const user = db.users.find(
+        (item) =>
+          item.username.toLowerCase() === cleanIdentifier ||
+          (item.email || '').toLowerCase() === cleanIdentifier,
+      );
       if (!user || user.password !== password) {
-        return { ok: false, message: 'نام کاربری یا گذرواژه نادرست است.' };
+        return { ok: false, message: 'ایمیل/نام کاربری یا گذرواژه نادرست است.' };
       }
       if (!user.active) {
         return { ok: false, message: 'حساب کاربری شما غیرفعال است؛ با مدیر سامانه تماس بگیرید.' };
@@ -355,6 +408,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (dataSource === 'server') apiClient.clearToken();
     setSession(null);
   }, [currentUser, dataSource]);
+
+  /* بستن خودکار نشست پس از ۳۰ دقیقه بی‌فعالیتی (امنیت حساب) */
+  useEffect(() => {
+    if (!session) return undefined;
+
+    let timer = 0;
+    const arm = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        logout();
+        notify('نشست شما به دلیل عدم فعالیت بسته شد؛ دوباره وارد شوید.', 'warn');
+      }, SESSION_IDLE_MS);
+    };
+
+    const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach((name) => window.addEventListener(name, arm, { passive: true }));
+    arm();
+
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((name) => window.removeEventListener(name, arm));
+    };
+  }, [session, logout, notify]);
 
   const addVehicle = useCallback(
     (input: NewVehicleInput): VehicleResult => {
@@ -509,7 +585,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         };
       }
 
-      const deficient = ([input.camera, input.gps, input.fireExtinguisher, input.lights] as EquipmentStatus[]).some(
+      const deficient = ([input.camera, input.fireExtinguisher, input.lights] as EquipmentStatus[]).some(
         (status) => status === 'faulty' || status === 'missing',
       );
 
@@ -519,7 +595,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         plateSnapshot: formatPlate(vehicle.plate),
         driverSnapshot: vehicle.driverName,
         camera: input.camera,
-        gps: input.gps,
         fireExtinguisher: input.fireExtinguisher,
         lights: input.lights,
         shift: input.shift,
@@ -540,7 +615,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
           id: inspection.id,
           vehicleId: inspection.vehicleId,
           camera: inspection.camera,
-          gps: inspection.gps,
           fireExtinguisher: inspection.fireExtinguisher,
           lights: inspection.lights,
           shift: inspection.shift,
@@ -580,15 +654,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!currentUser) return { ok: false, message: 'ابتدا وارد سامانه شوید.' };
       if (!can('admin.users')) return { ok: false, message: 'شما مجوز مدیریت کاربران را ندارید.' };
       const username = input.username.trim().toLowerCase();
+      const email = input.email.trim().toLowerCase();
       if (!input.fullName.trim() || !username || !input.password.trim()) {
         return { ok: false, message: 'نام و نام خانوادگی، نام کاربری و گذرواژه الزامی است.' };
       }
-      if (db.users.some((u) => u.username.toLowerCase() === username)) {
-        return { ok: false, message: 'این نام کاربری قبلاً ثبت شده است.' };
+      const check = checkPasswordStrength(input.password);
+      if (!check.ok) return { ok: false, message: check.message };
+      if (
+        db.users.some(
+          (u) =>
+            u.username.toLowerCase() === username ||
+            (email && (u.email || '').toLowerCase() === email),
+        )
+      ) {
+        return { ok: false, message: 'این نام کاربری یا ایمیل قبلاً ثبت شده است.' };
       }
       const user: User = {
         id: createId('usr'),
         username,
+        email,
         password: input.password,
         fullName: input.fullName.trim(),
         roleId: input.roleId,
@@ -600,6 +684,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         apiClient.api.post('/users', {
           id: user.id,
           username: user.username,
+          email: user.email,
           password: input.password,
           fullName: user.fullName,
           roleId: user.roleId,
@@ -635,8 +720,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!target) return { ok: false, message: 'کاربر یافت نشد.' };
 
       const username = input.username.trim().toLowerCase();
-      if (db.users.some((u) => u.id !== id && u.username.toLowerCase() === username)) {
-        return { ok: false, message: 'این نام کاربری قبلاً ثبت شده است.' };
+      const email = input.email.trim().toLowerCase();
+      if (
+        db.users.some(
+          (u) =>
+            u.id !== id &&
+            (u.username.toLowerCase() === username || (email && (u.email || '').toLowerCase() === email)),
+        )
+      ) {
+        return { ok: false, message: 'این نام کاربری یا ایمیل قبلاً ثبت شده است.' };
+      }
+      if (input.password.trim()) {
+        const check = checkPasswordStrength(input.password);
+        if (!check.ok) return { ok: false, message: check.message };
       }
       if (id === currentUser.id && (input.roleId !== currentUser.roleId || !input.active)) {
         return { ok: false, message: 'نمی‌توانید نقش یا وضعیت حساب خودتان را تغییر دهید.' };
@@ -645,6 +741,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       syncSave(() =>
         apiClient.api.put(`/users/${id}`, {
           username,
+          email,
           password: input.password,
           fullName: input.fullName.trim(),
           roleId: input.roleId,
@@ -661,6 +758,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 ...user,
                 fullName: input.fullName.trim(),
                 username,
+                email,
                 password: input.password.trim() ? input.password : user.password,
                 roleId: input.roleId,
                 phone: input.phone.trim(),
@@ -773,6 +871,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       settings,
       updateSettings,
       serverMode: dataSource === 'server',
+      mail,
+      refreshMail,
       vehicles: db.vehicles,
       inspections: db.inspections,
       users: db.users,
@@ -824,6 +924,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       settings,
       updateSettings,
       dataSource,
+      mail,
+      refreshMail,
     ],
   );
 

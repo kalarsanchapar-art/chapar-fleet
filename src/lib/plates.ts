@@ -5,6 +5,8 @@ import type { Plate, Vehicle } from '../types';
    Iranian licence plates: 12 ب 345 — ایران ۱۱
    ───────────────────────────────────────────────────────────── */
 
+/* حروف پلاک: نخست ۱۳ حرف رسمی (پرمصرف)، سپس بقیه الفبای فارسی
+   تا پلاک‌های آزاد و قدیمی هم قابل ثبت باشند. حرف «ع» هم اضافه شد. */
 export const PLATE_LETTERS: { letter: string; latin: string }[] = [
   { letter: 'ب', latin: 'b' },
   { letter: 'ج', latin: 'j' },
@@ -19,6 +21,26 @@ export const PLATE_LETTERS: { letter: string; latin: string }[] = [
   { letter: 'و', latin: 'v' },
   { letter: 'ه', latin: 'h' },
   { letter: 'ی', latin: 'y' },
+  { letter: 'آ', latin: 'a' },
+  { letter: 'ا', latin: 'a' },
+  { letter: 'پ', latin: 'p' },
+  { letter: 'ت', latin: 't' },
+  { letter: 'ث', latin: 's' },
+  { letter: 'چ', latin: 'ch' },
+  { letter: 'ح', latin: 'h' },
+  { letter: 'خ', latin: 'kh' },
+  { letter: 'ذ', latin: 'z' },
+  { letter: 'ر', latin: 'r' },
+  { letter: 'ز', latin: 'z' },
+  { letter: 'ژ', latin: 'zh' },
+  { letter: 'ش', latin: 'sh' },
+  { letter: 'ض', latin: 'zad' },
+  { letter: 'ظ', latin: 'z' },
+  { letter: 'ع', latin: 'a' },
+  { letter: 'غ', latin: 'gh' },
+  { letter: 'ف', latin: 'f' },
+  { letter: 'ک', latin: 'k' },
+  { letter: 'گ', latin: 'g' },
 ];
 
 export const PLATE_REGIONS = ['10', '11', '12', '19', '22', '27', '29', '31', '33', '36', '42', '44', '45', '53', '55', '58', '63', '66', '68', '74', '77', '82', '88', '91'];

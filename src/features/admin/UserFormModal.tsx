@@ -5,10 +5,12 @@ import { Button } from '../../components/ui/Button';
 import { Field, Input, Select } from '../../components/ui/Field';
 import { useApp } from '../../state/AppStore';
 import { ROLES } from '../../lib/permissions';
+import { checkPasswordStrength, isValidEmail } from '../../lib/security';
 
 interface FormState {
   fullName: string;
   username: string;
+  email: string;
   password: string;
   roleId: RoleId;
   phone: string;
@@ -18,6 +20,7 @@ interface FormState {
 const EMPTY: FormState = {
   fullName: '',
   username: '',
+  email: '',
   password: '',
   roleId: 'inspector',
   phone: '',
@@ -43,6 +46,7 @@ export function UserFormModal({
       setForm({
         fullName: user.fullName,
         username: user.username,
+        email: user.email ?? '',
         password: '',
         roleId: user.roleId,
         phone: user.phone,
@@ -60,8 +64,15 @@ export function UserFormModal({
     const nextErrors: Record<string, string> = {};
     if (!form.fullName.trim()) nextErrors.fullName = 'نام و نام خانوادگی الزامی است.';
     if (!form.username.trim()) nextErrors.username = 'نام کاربری الزامی است.';
-    if (!user && !form.password.trim()) nextErrors.password = 'گذرواژه الزامی است.';
-    if (form.password && form.password.length < 6) nextErrors.password = 'گذرواژه باید حداقل ۶ نویسه باشد.';
+    if (form.email.trim() && !isValidEmail(form.email)) {
+      nextErrors.email = 'قالب ایمیل درست نیست.';
+    }
+
+    if (!user || form.password.trim()) {
+      const check = checkPasswordStrength(form.password);
+      if (!check.ok) nextErrors.password = check.message ?? 'گذرواژه معتبر نیست.';
+    }
+
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
@@ -108,6 +119,7 @@ export function UserFormModal({
             value={form.fullName}
             onChange={(event) => update({ fullName: event.target.value })}
             placeholder="مثال: میلاد فراهانی"
+            maxLength={160}
             invalid={Boolean(errors.fullName)}
           />
         </Field>
@@ -117,14 +129,30 @@ export function UserFormModal({
             onChange={(event) => update({ username: event.target.value })}
             placeholder="m.farahani"
             dir="ltr"
+            maxLength={64}
+            autoCapitalize="none"
+            spellCheck={false}
             invalid={Boolean(errors.username)}
+          />
+        </Field>
+        <Field label="ایمیل سازمانی" error={errors.email} hint="ورود با ایمیل هم امکان‌پذیر می‌شود">
+          <Input
+            type="email"
+            value={form.email}
+            onChange={(event) => update({ email: event.target.value })}
+            placeholder="m.farahani@chapar.ir"
+            dir="ltr"
+            maxLength={160}
+            autoCapitalize="none"
+            spellCheck={false}
+            invalid={Boolean(errors.email)}
           />
         </Field>
         <Field
           label={user ? 'گذرواژه جدید' : 'گذرواژه'}
           required={!user}
           error={errors.password}
-          hint={user ? 'برای عدم تغییر، خالی بگذارید' : 'حداقل ۶ نویسه'}
+          hint={user ? 'برای عدم تغییر، خالی بگذارید' : 'حداقل ۸ نویسه، شامل حرف و رقم'}
         >
           <Input
             type="password"
@@ -132,6 +160,8 @@ export function UserFormModal({
             onChange={(event) => update({ password: event.target.value })}
             placeholder="••••••••"
             dir="ltr"
+            maxLength={128}
+            autoComplete="new-password"
             invalid={Boolean(errors.password)}
           />
         </Field>
@@ -153,6 +183,7 @@ export function UserFormModal({
             value={form.phone}
             onChange={(event) => update({ phone: event.target.value })}
             placeholder="۰۹۱۲ ۰۰۰ ۰۰۰۰"
+            maxLength={40}
           />
         </Field>
         <Field label="وضعیت حساب">

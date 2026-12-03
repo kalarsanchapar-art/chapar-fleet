@@ -39,6 +39,11 @@ export function UsersPage() {
       },
     },
     {
+      key: 'email',
+      header: 'ایمیل سازمانی',
+      render: (user) => <span className="small num">{user.email || '—'}</span>,
+    },
+    {
       key: 'phone',
       header: 'شماره تماس',
       render: (user) => <span className="small">{user.phone || '—'}</span>,
@@ -118,10 +123,11 @@ export function UsersPage() {
       />
 
       <div className="notice" style={{ marginBottom: 16 }}>
-        <span className="badge badge--info">نکته</span>
+        <span className="badge badge--info">امنیت</span>
         <div>
-          گذرواژه‌ها در این نسخه نمایشی به‌صورت محلی ذخیره می‌شوند. در استقرار واقعی، احراز هویت و مدیریت
-          گذرواژه باید در سمت سرور و با رمزنگاری انجام شود.
+          در حالت سرور، گذرواژه‌ها با scrypt هش می‌شوند و هرگز بازیابی نمی‌شوند؛ گذرواژه باید حداقل
+          ۸ نویسه و شامل حرف و رقم باشد. ورود با ایمیل یا نام کاربری انجام می‌شود و هر ورود در گزارش
+          فعالیت‌ها ثبت می‌شود.
         </div>
       </div>
 

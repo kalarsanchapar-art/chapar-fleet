@@ -8,7 +8,7 @@ import { Field, Input, Textarea } from '../../components/ui/Field';
 import { PlateBadge } from '../../components/ui/PlateBadge';
 import { Badge } from '../../components/ui/Badge';
 import { StatusSelect } from '../../components/ui/StatusSelect';
-import { Icon } from '../../components/ui/Icon';
+import { Icon, type IconName } from '../../components/ui/Icon';
 import { SearchField } from '../../components/ui/Field';
 import {
   addDaysKey,
@@ -20,6 +20,7 @@ import {
 } from '../../lib/dates';
 import { searchVehicles } from '../../lib/plates';
 import {
+  EQUIPMENT_ICONS,
   EQUIPMENT_KEYS,
   EQUIPMENT_LABELS,
   SHIFTS,
@@ -30,7 +31,6 @@ import { toFaDigits } from '../../lib/digits';
 
 interface FormState {
   camera: EquipmentStatus;
-  gps: EquipmentStatus;
   fireExtinguisher: EquipmentStatus;
   lights: EquipmentStatus;
   shift: Shift;
@@ -53,7 +53,6 @@ export function InspectionNewPage() {
 
   const [form, setForm] = useState<FormState>({
     camera: 'ok',
-    gps: 'ok',
     fireExtinguisher: 'ok',
     lights: 'ok',
     shift: 'A',
@@ -91,7 +90,6 @@ export function InspectionNewPage() {
     setErrors({});
     setForm({
       camera: 'ok',
-      gps: 'ok',
       fireExtinguisher: 'ok',
       lights: 'ok',
       shift: 'A',
@@ -127,7 +125,6 @@ export function InspectionNewPage() {
     const result = addInspection({
       vehicleId: selectedVehicle.id,
       camera: form.camera,
-      gps: form.gps,
       fireExtinguisher: form.fireExtinguisher,
       lights: form.lights,
       shift: form.shift,
@@ -351,7 +348,7 @@ export function InspectionNewPage() {
                 {EQUIPMENT_KEYS.map((key) => (
                   <div className="equipment-item" key={key}>
                     <div className="equipment-item__head">
-                      <Icon name={key === 'camera' ? 'camera' : key === 'gps' ? 'gps' : key === 'fireExtinguisher' ? 'fire' : 'bulb'} size={16} />
+                      <Icon name={EQUIPMENT_ICONS[key] as IconName} size={16} />
                       {EQUIPMENT_LABELS[key]}
                     </div>
                     <StatusSelect

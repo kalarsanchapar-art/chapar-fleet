@@ -6,6 +6,7 @@
 CREATE TABLE IF NOT EXISTS users (
   id VARCHAR(64) NOT NULL,
   username VARCHAR(64) NOT NULL,
+  email VARCHAR(160) NOT NULL DEFAULT '',
   password_hash VARCHAR(255) NOT NULL,
   full_name VARCHAR(160) NOT NULL,
   role_id VARCHAR(32) NOT NULL,
@@ -14,7 +15,8 @@ CREATE TABLE IF NOT EXISTS users (
   created_at DATETIME NOT NULL,
   last_login_at DATETIME NULL,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_users_username (username)
+  UNIQUE KEY uq_users_username (username),
+  KEY idx_users_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS vehicles (
@@ -43,7 +45,7 @@ CREATE TABLE IF NOT EXISTS inspections (
   plate_snapshot VARCHAR(64) NOT NULL,
   driver_snapshot VARCHAR(160) NOT NULL,
   camera VARCHAR(16) NOT NULL DEFAULT 'ok',
-  gps VARCHAR(16) NOT NULL DEFAULT 'ok',
+  gps VARCHAR(16) NOT NULL DEFAULT 'na',
   fire_extinguisher VARCHAR(16) NOT NULL DEFAULT 'ok',
   lights VARCHAR(16) NOT NULL DEFAULT 'ok',
   shift CHAR(1) NOT NULL,
@@ -91,5 +93,22 @@ CREATE TABLE IF NOT EXISTS app_settings (
   logo_letter VARCHAR(4) NOT NULL DEFAULT 'چ',
   primary_color VARCHAR(9) NOT NULL DEFAULT '#0e2b4d',
   accent_color VARCHAR(9) NOT NULL DEFAULT '#3d84c6',
+  theme_mode VARCHAR(8) NOT NULL DEFAULT 'light',
+  density VARCHAR(12) NOT NULL DEFAULT 'comfortable',
   PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- توکن‌های اوت‌لوک هر کاربر؛ مقادیر access_token و refresh_token
+-- با AES-256-GCM رمزنگاری می‌شوند و گذرواژه ایمیل ذخیره نمی‌شود.
+CREATE TABLE IF NOT EXISTS mail_accounts (
+  user_id VARCHAR(64) NOT NULL,
+  account_email VARCHAR(160) NOT NULL DEFAULT '',
+  access_token MEDIUMTEXT NULL,
+  refresh_token MEDIUMTEXT NULL,
+  scope VARCHAR(255) NOT NULL DEFAULT '',
+  expires_at DATETIME NULL,
+  connected_at DATETIME NOT NULL,
+  last_sync_at DATETIME NULL,
+  PRIMARY KEY (user_id),
+  CONSTRAINT fk_mail_accounts_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

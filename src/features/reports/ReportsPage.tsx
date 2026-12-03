@@ -158,7 +158,7 @@ export function ReportsPage() {
     return {
       title: 'گزارش سوابق بازرسی',
       subtitle: `بازه ${formatDateKey(from, 'short')} تا ${formatDateKey(to, 'short')}`,
-      headers: ['تاریخ و ساعت', 'پلاک', 'راننده', 'شیفت', 'دوربین', 'ردیاب', 'کپسول', 'چراغ‌ها', 'نتیجه', 'نوع', 'بازرس'],
+      headers: ['تاریخ و ساعت', 'پلاک', 'راننده', 'شیفت', 'دوربین', 'کپسول', 'چراغ‌ها', 'نتیجه', 'نوع', 'بازرس'],
       rows: filteredInspections.map((item) => {
         const vehicle = vehicleById.get(item.vehicleId);
         return {
@@ -169,7 +169,6 @@ export function ReportsPage() {
             vehicle?.driverName ?? item.driverSnapshot,
             shiftLabel(item.shift),
             item.camera === 'ok' ? 'سالم' : item.camera === 'faulty' ? 'معیوب' : item.camera === 'missing' ? 'نصب نشده' : 'نامشخص',
-            item.gps === 'ok' ? 'سالم' : item.gps === 'faulty' ? 'معیوب' : item.gps === 'missing' ? 'نصب نشده' : 'نامشخص',
             item.fireExtinguisher === 'ok' ? 'سالم' : item.fireExtinguisher === 'faulty' ? 'معیوب' : item.fireExtinguisher === 'missing' ? 'نصب نشده' : 'نامشخص',
             item.lights === 'ok' ? 'سالم' : item.lights === 'faulty' ? 'معیوب' : item.lights === 'missing' ? 'نصب نشده' : 'نامشخص',
             item.result === 'passed' ? 'قبول' : 'دارای نقص',
@@ -357,9 +356,9 @@ export function ReportsPage() {
   );
 }
 
-function equipmentDefectsLabel(list: { camera: string; gps: string; fireExtinguisher: string; lights: string }[]): string {
+function equipmentDefectsLabel(list: { camera: string; fireExtinguisher: string; lights: string }[]): string {
   const count = list.filter((item) =>
-    [item.camera, item.gps, item.fireExtinguisher, item.lights].some((status) => status !== 'ok'),
+    [item.camera, item.fireExtinguisher, item.lights].some((status) => status !== 'ok'),
   ).length;
   return count > 0 ? `${toFaDigits(count)} مورد با نقص تجهیزات` : 'همه تجهیزات سالم';
 }

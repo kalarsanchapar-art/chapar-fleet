@@ -23,8 +23,11 @@ const ACTION_LABELS: Record<ActivityAction, string> = {
   'role.update': 'تغییر دسترسی',
   'auth.login': 'ورود به سامانه',
   'auth.logout': 'خروج از سامانه',
+  'auth.failed': 'ورود ناموفق',
   'report.export': 'خروجی گزارش',
   'settings.update': 'تغییر تنظیمات',
+  'mail.connect': 'اتصال ایمیل سازمانی',
+  'mail.disconnect': 'قطع اتصال ایمیل',
 };
 
 const ACTION_TONES: Record<ActivityAction, 'ok' | 'info' | 'warn' | 'danger' | 'neutral'> = {
@@ -36,8 +39,11 @@ const ACTION_TONES: Record<ActivityAction, 'ok' | 'info' | 'warn' | 'danger' | '
   'role.update': 'danger',
   'auth.login': 'neutral',
   'auth.logout': 'neutral',
+  'auth.failed': 'danger',
   'report.export': 'neutral',
   'settings.update': 'warn',
+  'mail.connect': 'info',
+  'mail.disconnect': 'warn',
 };
 
 export function ActivityLogsPage() {

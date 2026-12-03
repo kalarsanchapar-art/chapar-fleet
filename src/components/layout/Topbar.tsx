@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../state/AppStore';
 import { Icon } from '../ui/Icon';
 import { roleLabel } from '../../lib/permissions';
-import { systemDateLabel } from '../../lib/dates';
+import { toFaDigits } from '../../lib/digits';
+import { LiveDate } from './LiveDate';
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -12,16 +13,10 @@ function initials(name: string): string {
 }
 
 export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
-  const { currentUser, logout, settings } = useApp();
+  const { currentUser, logout, settings, can, mail } = useApp();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [, setTick] = useState(0);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setTick((value) => value + 1), 60000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   const submitSearch = (event: FormEvent) => {
     event.preventDefault();
@@ -47,7 +42,6 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
         <div className="topbar__title">
           {settings.systemName} {settings.companyName}
         </div>
-        <div className="topbar__date">{systemDateLabel()}</div>
       </div>
 
       <form className="topbar__search" onSubmit={submitSearch} role="search">
@@ -57,10 +51,13 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
           onChange={(event) => setQuery(event.target.value)}
           placeholder="جستجوی سریع پلاک یا نام راننده…"
           aria-label="جستجوی سریع پلاک"
+          maxLength={40}
         />
       </form>
 
       <div className="topbar__spacer" />
+
+      <LiveDate />
 
       <div className="topbar__user-wrap">
         <button
@@ -95,8 +92,30 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
                 <span>نام کاربری: </span>
                 <span className="num">{currentUser?.username}</span>
               </div>
+              {currentUser?.email ? (
+                <div className="user-menu__meta">
+                  <span>ایمیل: </span>
+                  <span className="num">{currentUser.email}</span>
+                </div>
+              ) : null}
               {currentUser?.phone ? <div className="user-menu__meta">{currentUser.phone}</div> : null}
               <hr className="divider" />
+              {can('mail.view') ? (
+                <button
+                  type="button"
+                  className="user-menu__item user-menu__item--link"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    navigate('/mail');
+                  }}
+                >
+                  <Icon name="mail" size={16} />
+                  صندوق ایمیل سازمانی
+                  {mail.unreadCount > 0 ? (
+                    <span className="user-menu__badge">{toFaDigits(mail.unreadCount)}</span>
+                  ) : null}
+                </button>
+              ) : null}
               <button type="button" className="user-menu__item" onClick={handleLogout}>
                 <Icon name="logout" size={16} />
                 خروج از حساب کاربری

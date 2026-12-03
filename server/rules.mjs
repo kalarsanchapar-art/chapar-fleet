@@ -5,7 +5,8 @@
    ───────────────────────────────────────────────────────────── */
 
 export const INSPECTION_INTERVAL_DAYS = 7;
-export const EQUIPMENT_KEYS = ['camera', 'gps', 'fireExtinguisher', 'lights'];
+/** وضعیت ردیاب بررسی نمی‌شود؛ فقط دوربین، کپسول و چراغ‌ها سنجیده می‌شوند. */
+export const EQUIPMENT_KEYS = ['camera', 'fireExtinguisher', 'lights'];
 
 const TEHRAN_OFFSET_MINUTES = 210; // +03:30
 

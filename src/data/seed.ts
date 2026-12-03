@@ -35,6 +35,7 @@ const USERS_SEED: Omit<User, 'createdAt' | 'active'>[] = [
   {
     id: 'usr-admin',
     username: 'admin',
+    email: 's.ahmadi@chapar.ir',
     password: 'admin1234',
     fullName: 'سارا احمدی',
     roleId: 'admin',
@@ -43,6 +44,7 @@ const USERS_SEED: Omit<User, 'createdAt' | 'active'>[] = [
   {
     id: 'usr-manager',
     username: 'manager',
+    email: 'k.sohrabi@chapar.ir',
     password: 'manager1234',
     fullName: 'کاوه سهرابی',
     roleId: 'manager',
@@ -51,6 +53,7 @@ const USERS_SEED: Omit<User, 'createdAt' | 'active'>[] = [
   {
     id: 'usr-inspector',
     username: 'inspector',
+    email: 'm.farahani@chapar.ir',
     password: 'inspector1234',
     fullName: 'میلاد فراهانی',
     roleId: 'inspector',
@@ -59,6 +62,7 @@ const USERS_SEED: Omit<User, 'createdAt' | 'active'>[] = [
   {
     id: 'usr-inspector2',
     username: 'inspector2',
+    email: 'n.shams@chapar.ir',
     password: 'inspector2345',
     fullName: 'نگین شمس',
     roleId: 'inspector',
@@ -67,6 +71,7 @@ const USERS_SEED: Omit<User, 'createdAt' | 'active'>[] = [
   {
     id: 'usr-viewer',
     username: 'viewer',
+    email: 'h.amini@chapar.ir',
     password: 'viewer1234',
     fullName: 'حسین امینی',
     roleId: 'viewer',
@@ -126,13 +131,13 @@ const INSPECTORS = [
 const CYCLE_OFFSETS = [-35, -28, -21, -14, -7, 0];
 
 /** A standing defect on the latest inspection of a few vehicles. */
-const DEFECTS: Record<number, { key: 'camera' | 'gps' | 'fireExtinguisher' | 'lights'; status: EquipmentStatus }> = {
+const DEFECTS: Record<number, { key: 'camera' | 'fireExtinguisher' | 'lights'; status: EquipmentStatus }> = {
   2: { key: 'camera', status: 'faulty' },
   5: { key: 'fireExtinguisher', status: 'missing' },
-  7: { key: 'gps', status: 'faulty' },
+  7: { key: 'fireExtinguisher', status: 'faulty' },
   11: { key: 'lights', status: 'faulty' },
   16: { key: 'camera', status: 'faulty' },
-  20: { key: 'gps', status: 'missing' },
+  20: { key: 'lights', status: 'missing' },
 };
 
 const EARLY_REASONS = [
@@ -204,7 +209,6 @@ function buildInspections(vehicles: Vehicle[], today: string): Inspection[] {
         plateSnapshot: formatPlate(vehicle.plate),
         driverSnapshot: vehicle.driverName,
         camera: 'ok',
-        gps: 'ok',
         fireExtinguisher: 'ok',
         lights: 'ok',
         shift,

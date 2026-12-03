@@ -1,4 +1,4 @@
-import type { Database } from '../types';
+import type { Database, MailInbox, MailMessageDetail, MailStatus } from '../types';
 
 /* ─────────────────────────────────────────────────────────────
    لایه ارتباط با سرور (API)
@@ -138,10 +138,10 @@ export async function detectServer(timeoutMs = 2500): Promise<boolean> {
 }
 
 export const api = {
-  login(username: string, password: string): Promise<LoginResponse> {
+  login(identifier: string, password: string): Promise<LoginResponse> {
     return request<LoginResponse>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ identifier, password }),
     });
   },
   data(): Promise<DataResponse> {
@@ -161,5 +161,28 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ description }),
     });
+  },
+
+  /* ── صندوق ایمیل سازمانی (اوت‌لوک) ──────────────────────── */
+
+  mailStatus(): Promise<MailStatus> {
+    return request<MailStatus>('/mail/status');
+  },
+  mailAuthUrl(): Promise<{ url: string }> {
+    return request<{ url: string }>('/mail/auth-url');
+  },
+  mailInbox(top = 20): Promise<MailInbox> {
+    return request<MailInbox>(`/mail/messages?top=${top}`);
+  },
+  mailMessage(id: string): Promise<MailMessageDetail> {
+    return request<MailMessageDetail>(`/mail/messages/${encodeURIComponent(id)}`);
+  },
+  mailMarkRead(id: string): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/mail/messages/${encodeURIComponent(id)}/read`, {
+      method: 'POST',
+    });
+  },
+  mailDisconnect(): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>('/mail/disconnect', { method: 'POST' });
   },
 };

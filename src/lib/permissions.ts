@@ -10,6 +10,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   'schedule.view',
   'reports.view',
   'reports.export',
+  'mail.view',
   'admin.users',
   'admin.roles',
   'admin.logs',
@@ -26,6 +27,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'schedule.view': 'برنامه بازرسی‌ها',
   'reports.view': 'مشاهده گزارش‌ها',
   'reports.export': 'خروجی اکسل و PDF',
+  'mail.view': 'مشاهده صندوق ایمیل سازمانی',
   'admin.users': 'مدیریت کاربران',
   'admin.roles': 'مدیریت نقش‌ها و دسترسی‌ها',
   'admin.logs': 'مشاهده گزارش فعالیت‌ها',
@@ -48,6 +50,10 @@ export const PERMISSION_GROUPS: { title: string; permissions: Permission[] }[] =
   {
     title: 'گزارش‌ها',
     permissions: ['reports.view', 'reports.export'],
+  },
+  {
+    title: 'ارتباطات',
+    permissions: ['mail.view'],
   },
   {
     title: 'مدیریت سامانه',
@@ -106,6 +112,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissions = {
     'schedule.view',
     'reports.view',
     'reports.export',
+    'mail.view',
     'admin.logs',
   ],
   inspector: [
@@ -115,8 +122,17 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissions = {
     'inspections.create',
     'plate.view',
     'schedule.view',
+    'mail.view',
   ],
-  viewer: ['dashboard.view', 'vehicles.view', 'inspections.view', 'plate.view', 'schedule.view', 'reports.view'],
+  viewer: [
+    'dashboard.view',
+    'vehicles.view',
+    'inspections.view',
+    'plate.view',
+    'schedule.view',
+    'reports.view',
+    'mail.view',
+  ],
 };
 
 /** The admin role always keeps full access so the system can never be locked out. */

@@ -50,7 +50,7 @@
 }
 
 .btn--outline {
-  background: #fff;
+  background: var(--surface);
   color: var(--navy-800);
   border-color: var(--line-strong);
 }
@@ -106,7 +106,7 @@
 /* ── cards ─────────────────────────────────────────────────── */
 
 .card {
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow-xs);
@@ -224,7 +224,7 @@
   padding: 8px 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
-  background: #fff;
+  background: var(--surface);
   font-size: 13px;
   color: var(--ink-900);
   transition: border-color var(--transition), box-shadow var(--transition);
@@ -344,11 +344,11 @@
 
 .segmented__opt:hover {
   color: var(--navy-800);
-  background: rgba(255, 255, 255, 0.6);
+  background: var(--surface-hover);
 }
 
 .segmented__opt--active {
-  background: #fff;
+  background: var(--surface);
   color: var(--navy-800);
   font-weight: 700;
   box-shadow: var(--shadow-xs);
@@ -443,7 +443,7 @@
   display: inline-flex;
   align-items: stretch;
   gap: 0;
-  background: #fff;
+  background: var(--surface);
   border: 1.5px solid var(--navy-800);
   border-radius: 7px;
   overflow: hidden;
@@ -630,7 +630,7 @@
 /* ── stat cards ────────────────────────────────────────────── */
 
 .stat {
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 16px 18px;
@@ -785,7 +785,7 @@
 
 .modal__panel {
   position: relative;
-  background: #fff;
+  background: var(--surface);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   width: 100%;
@@ -919,7 +919,7 @@
   padding: 0 8px;
   border-radius: 8px;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   font-size: 12px;
   font-weight: 600;
   color: var(--ink-600);
@@ -952,7 +952,7 @@
   padding: 5px 11px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--line-strong);
-  background: #fff;
+  background: var(--surface);
   font-size: 12px;
   font-weight: 500;
   color: var(--ink-700);

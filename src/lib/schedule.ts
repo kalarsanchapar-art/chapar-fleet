@@ -14,19 +14,17 @@ import { addDaysKey, dateKeyOfIso, diffDays, formatDateKey } from './dates';
 
 export const INSPECTION_INTERVAL_DAYS = 7;
 
-export const EQUIPMENT_KEYS = ['camera', 'gps', 'fireExtinguisher', 'lights'] as const;
+export const EQUIPMENT_KEYS = ['camera', 'fireExtinguisher', 'lights'] as const;
 export type EquipmentKey = (typeof EQUIPMENT_KEYS)[number];
 
 export const EQUIPMENT_LABELS: Record<EquipmentKey, string> = {
   camera: 'دوربین',
-  gps: 'ردیاب GPS',
   fireExtinguisher: 'کپسول آتش‌نشانی',
   lights: 'چراغ‌ها',
 };
 
 export const EQUIPMENT_ICONS: Record<EquipmentKey, string> = {
   camera: 'camera',
-  gps: 'gps',
   fireExtinguisher: 'fire',
   lights: 'bulb',
 };

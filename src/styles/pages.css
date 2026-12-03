@@ -12,7 +12,12 @@
 }
 
 .login__brand {
-  background: radial-gradient(120% 120% at 100% 0%, #1b4c85 0%, #0e2b4d 45%, #061426 100%);
+  background: radial-gradient(
+    120% 120% at 100% 0%,
+    var(--brand-600) 0%,
+    var(--brand-800) 45%,
+    var(--brand-950) 100%
+  );
   color: #fff;
   padding: 48px;
   display: flex;
@@ -131,7 +136,7 @@
   padding: 8px 11px;
   border-radius: var(--radius-xs);
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   text-align: right;
   transition: all var(--transition);
 }
@@ -246,7 +251,7 @@
 }
 
 .dash-hero .btn--primary {
-  background: #fff;
+  background: var(--surface);
   color: var(--navy-800);
 }
 
@@ -263,7 +268,7 @@
 /* ── plate search ──────────────────────────────────────────── */
 
 .plate-search {
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   padding: 26px;
@@ -301,7 +306,7 @@
 }
 
 .plate-search__box .input:focus {
-  background: #fff;
+  background: var(--surface);
 }
 
 .plate-search__icon {
@@ -342,7 +347,7 @@
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: #fff;
+  background: var(--surface);
   text-align: right;
   transition: all var(--transition);
   width: 100%;
@@ -404,7 +409,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: #fff;
+  background: var(--surface);
 }
 
 .equipment-item__head {
@@ -512,7 +517,7 @@
   padding: 14px 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: #fff;
+  background: var(--surface);
   transition: all var(--transition);
 }
 
@@ -666,7 +671,7 @@
   padding: 3px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
-  background: #fff;
+  background: var(--surface);
   cursor: pointer;
 }
 

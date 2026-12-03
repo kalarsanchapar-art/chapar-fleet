@@ -8,7 +8,7 @@ import { Icon } from '../../components/ui/Icon';
 export function LoginPage() {
   const { login, currentUser, notify, settings } = useApp();
   const navigate = useNavigate();
-  const [username, setUsername] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -18,17 +18,22 @@ export function LoginPage() {
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
-    if (!username.trim() || !password) {
-      setError('نام کاربری و گذرواژه را وارد کنید.');
+
+    if (!identifier.trim() || !password) {
+      setError('ایمیل یا نام کاربری و گذرواژه را وارد کنید.');
       return;
     }
+
     setSubmitting(true);
-    const result = await login(username, password);
+    const result = await login(identifier, password);
     setSubmitting(false);
+
     if (!result.ok) {
+      setPassword('');
       setError(result.message ?? 'ورود ناموفق بود.');
       return;
     }
+
     notify('خوش آمدید؛ ورود با موفقیت انجام شد.', 'ok');
     navigate('/', { replace: true });
   };
@@ -55,24 +60,33 @@ export function LoginPage() {
       </section>
 
       <section className="login__panel">
-        <form className="login__card" onSubmit={handleSubmit}>
+        <form className="login__card" onSubmit={handleSubmit} autoComplete="on">
           <h1 className="login__title">ورود به سامانه</h1>
 
           <div className="login__form">
             {error ? (
-              <div className="notice notice--danger login__error">
+              <div className="notice notice--danger login__error" role="alert">
                 <Icon name="warning" size={16} />
                 <span>{error}</span>
               </div>
             ) : null}
 
-            <Field label="نام کاربری" required htmlFor="login-username">
+            <Field
+              label="ایمیل یا نام کاربری"
+              required
+              htmlFor="login-identifier"
+              hint="ورود با ایمیل سازمانی یا نام کاربری حساب"
+            >
               <Input
-                id="login-username"
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
+                id="login-identifier"
+                value={identifier}
+                onChange={(event) => setIdentifier(event.target.value)}
                 autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                maxLength={160}
                 dir="ltr"
+                autoFocus
               />
             </Field>
 
@@ -83,13 +97,22 @@ export function LoginPage() {
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 autoComplete="current-password"
+                maxLength={128}
                 dir="ltr"
               />
             </Field>
 
             <Button type="submit" variant="primary" icon="login" block disabled={submitting}>
-              ورود به سامانه
+              {submitting ? 'در حال ورود…' : 'ورود به سامانه'}
             </Button>
+          </div>
+
+          <div className="login__secure">
+            <Icon name="shield" size={15} />
+            <span>
+              دسترسی فقط برای کارکنان شرکت است. پس از چند تلاش ناموفق، ورود موقتاً قفل می‌شود و
+              نشست پس از ۳۰ دقیقه بی‌فعالیتی بسته می‌شود.
+            </span>
           </div>
         </form>
       </section>

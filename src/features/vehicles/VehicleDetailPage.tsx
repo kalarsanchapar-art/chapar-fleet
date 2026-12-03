@@ -56,12 +56,11 @@ export function VehicleDetailPage() {
   const handleExcel = () => {
     exportToExcel(
       `chapar-inspections-${formatPlate(vehicle.plate)}`,
-      ['تاریخ بازرسی', 'شیفت', 'دوربین', 'ردیاب', 'کپسول', 'چراغ‌ها', 'نتیجه', 'نوع', 'بازرس', 'شروع ضبط', 'پایان ضبط', 'دلیل'],
+      ['تاریخ بازرسی', 'شیفت', 'دوربین', 'کپسول', 'چراغ‌ها', 'نتیجه', 'نوع', 'بازرس', 'شروع ضبط', 'پایان ضبط', 'دلیل'],
       history.map((item) => [
         formatDateTime(item.inspectedAt),
         shiftLabel(item.shift),
         EQUIPMENT_LABELS.camera + ': ' + item.camera,
-        EQUIPMENT_LABELS.gps + ': ' + item.gps,
         EQUIPMENT_LABELS.fireExtinguisher + ': ' + item.fireExtinguisher,
         EQUIPMENT_LABELS.lights + ': ' + item.lights,
         item.result === 'passed' ? 'قبول' : 'دارای نقص',

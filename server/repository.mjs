@@ -78,6 +78,7 @@ function mapUser(row) {
   return {
     id: row.id,
     username: row.username,
+    email: row.email || '',
     password: '',
     fullName: row.full_name,
     roleId: row.role_id,
@@ -110,6 +111,8 @@ function mapSettings(row) {
       logoLetter: 'چ',
       primaryColor: '#0e2b4d',
       accentColor: '#3d84c6',
+      themeMode: 'light',
+      density: 'comfortable',
     };
   }
   return {
@@ -119,6 +122,8 @@ function mapSettings(row) {
     logoLetter: row.logo_letter || 'چ',
     primaryColor: row.primary_color || '#0e2b4d',
     accentColor: row.accent_color || '#3d84c6',
+    themeMode: row.theme_mode === 'dark' || row.theme_mode === 'auto' ? row.theme_mode : 'light',
+    density: row.density === 'compact' ? 'compact' : 'comfortable',
   };
 }
 
@@ -170,11 +175,30 @@ export async function getBootstrap() {
   };
 }
 
-export async function findUserByUsername(username) {
-  const rows = await query('SELECT * FROM users WHERE username = ? LIMIT 1', [
-    String(username || '').trim().toLowerCase(),
+/** ورود با ایمیل یا نام کاربری — هر دو پشتیبانی می‌شوند. */
+export async function findUserByIdentifier(identifier) {
+  const value = String(identifier || '').trim().toLowerCase();
+  if (!value) return null;
+  const rows = await query('SELECT * FROM users WHERE username = ? OR email = ? LIMIT 1', [
+    value,
+    value,
   ]);
   return rows[0] ? { row: rows[0], user: mapUser(rows[0]) } : null;
+}
+
+/** برای بررسی فعال بودن حساب در هر درخواست؛ لغو دسترسی فوری اعمال می‌شود. */
+export async function findUserById(id) {
+  const rows = await query(
+    'SELECT id, role_id, full_name, active FROM users WHERE id = ? LIMIT 1',
+    [String(id || '')],
+  );
+  if (!rows[0]) return null;
+  return {
+    id: rows[0].id,
+    roleId: rows[0].role_id,
+    fullName: rows[0].full_name,
+    active: Boolean(rows[0].active),
+  };
 }
 
 export async function touchLogin(userId) {
@@ -280,7 +304,7 @@ export async function createInspection(payload, actor) {
   const vehicles = await query('SELECT * FROM vehicles WHERE id = ? LIMIT 1', [payload.vehicleId]);
   if (vehicles.length === 0) throw new Error('خودرو انتخاب نشده است.');
 
-  const keys = ['camera', 'gps', 'fireExtinguisher', 'lights'];
+  const keys = ['camera', 'fireExtinguisher', 'lights'];
   keys.forEach((key) => {
     if (!STATUS_VALUES.includes(payload[key])) {
       throw new Error('وضعیت تجهیزات باید مشخص شود.');
@@ -338,7 +362,7 @@ export async function createInspection(payload, actor) {
       plateSnapshot,
       vehicle.driver_name,
       payload.camera,
-      payload.gps,
+      'na',
       payload.fireExtinguisher,
       payload.lights,
       payload.shift,
@@ -369,17 +393,20 @@ export async function createInspection(payload, actor) {
 /* ── کاربران، نقش‌ها و تنظیمات ─────────────────────────────── */
 
 export async function createUser(payload, passwordHash, actor) {
-  const existing = await query('SELECT id FROM users WHERE username = ? LIMIT 1', [
-    String(payload.username || '').trim().toLowerCase(),
-  ]);
-  if (existing.length > 0) throw new Error('این نام کاربری قبلاً ثبت شده است.');
+  const username = String(payload.username || '').trim().toLowerCase();
+  const email = String(payload.email || '').trim().toLowerCase();
+  const existing = email
+    ? await query('SELECT id FROM users WHERE username = ? OR email = ? LIMIT 1', [username, email])
+    : await query('SELECT id FROM users WHERE username = ? LIMIT 1', [username]);
+  if (existing.length > 0) throw new Error('این نام کاربری یا ایمیل قبلاً ثبت شده است.');
 
   await run(
-    `INSERT INTO users (id, username, password_hash, full_name, role_id, phone, active, created_at)
-     VALUES (?,?,?,?,?,?,?,?)`,
+    `INSERT INTO users (id, username, email, password_hash, full_name, role_id, phone, active, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?)`,
     [
       payload.id,
-      String(payload.username).trim().toLowerCase(),
+      username,
+      email,
       passwordHash,
       payload.fullName,
       payload.roleId,
@@ -393,18 +420,24 @@ export async function createUser(payload, passwordHash, actor) {
 }
 
 export async function updateUserRecord(id, payload, passwordHash, actor) {
-  const existing = await query('SELECT id FROM users WHERE username = ? AND id <> ? LIMIT 1', [
-    String(payload.username || '').trim().toLowerCase(),
-    id,
-  ]);
-  if (existing.length > 0) throw new Error('این نام کاربری قبلاً ثبت شده است.');
+  const username = String(payload.username || '').trim().toLowerCase();
+  const email = String(payload.email || '').trim().toLowerCase();
+  const existing = email
+    ? await query('SELECT id FROM users WHERE (username = ? OR email = ?) AND id <> ? LIMIT 1', [
+        username,
+        email,
+        id,
+      ])
+    : await query('SELECT id FROM users WHERE username = ? AND id <> ? LIMIT 1', [username, id]);
+  if (existing.length > 0) throw new Error('این نام کاربری یا ایمیل قبلاً ثبت شده است.');
 
   if (passwordHash) {
     await run(
-      `UPDATE users SET username = ?, password_hash = ?, full_name = ?, role_id = ?, phone = ?, active = ?
+      `UPDATE users SET username = ?, email = ?, password_hash = ?, full_name = ?, role_id = ?, phone = ?, active = ?
        WHERE id = ?`,
       [
-        String(payload.username).trim().toLowerCase(),
+        username,
+        email,
         passwordHash,
         payload.fullName,
         payload.roleId,
@@ -415,9 +448,10 @@ export async function updateUserRecord(id, payload, passwordHash, actor) {
     );
   } else {
     await run(
-      'UPDATE users SET username = ?, full_name = ?, role_id = ?, phone = ?, active = ? WHERE id = ?',
+      'UPDATE users SET username = ?, email = ?, full_name = ?, role_id = ?, phone = ?, active = ? WHERE id = ?',
       [
-        String(payload.username).trim().toLowerCase(),
+        username,
+        email,
         payload.fullName,
         payload.roleId,
         payload.phone || '',
@@ -470,11 +504,13 @@ export async function setRolePermission(roleId, permission, enabled, actor) {
 
 export async function saveSettings(payload, actor) {
   await run(
-    `INSERT INTO app_settings (id, company_name, system_name, logo_data_url, logo_letter, primary_color, accent_color)
-     VALUES (1,?,?,?,?,?,?)
+    `INSERT INTO app_settings
+       (id, company_name, system_name, logo_data_url, logo_letter, primary_color, accent_color, theme_mode, density)
+     VALUES (1,?,?,?,?,?,?,?,?)
      ON DUPLICATE KEY UPDATE company_name = VALUES(company_name), system_name = VALUES(system_name),
        logo_data_url = VALUES(logo_data_url), logo_letter = VALUES(logo_letter),
-       primary_color = VALUES(primary_color), accent_color = VALUES(accent_color)`,
+       primary_color = VALUES(primary_color), accent_color = VALUES(accent_color),
+       theme_mode = VALUES(theme_mode), density = VALUES(density)`,
     [
       payload.companyName || '',
       payload.systemName || '',
@@ -482,6 +518,8 @@ export async function saveSettings(payload, actor) {
       payload.logoLetter || 'چ',
       payload.primaryColor || '#0e2b4d',
       payload.accentColor || '#3d84c6',
+      ['light', 'dark', 'auto'].includes(payload.themeMode) ? payload.themeMode : 'light',
+      payload.density === 'compact' ? 'compact' : 'comfortable',
     ],
   );
 

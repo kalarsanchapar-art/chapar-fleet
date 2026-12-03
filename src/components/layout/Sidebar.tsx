@@ -4,6 +4,7 @@ import type { Permission } from '../../types';
 import { useApp } from '../../state/AppStore';
 import { Icon, type IconName } from '../ui/Icon';
 import { vehicleSummary } from '../../lib/schedule';
+import { toFaDigits } from '../../lib/digits';
 
 interface NavItem {
   to: string;
@@ -11,6 +12,7 @@ interface NavItem {
   icon: IconName;
   permission: Permission;
   showWaiting?: boolean;
+  showMail?: boolean;
 }
 
 interface NavGroup {
@@ -31,8 +33,11 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    title: 'گزارش‌ها',
-    items: [{ to: '/reports', label: 'گزارش‌ها و خروجی', icon: 'chart', permission: 'reports.view' }],
+    title: 'گزارش‌ها و ارتباطات',
+    items: [
+      { to: '/reports', label: 'گزارش‌ها و خروجی', icon: 'chart', permission: 'reports.view' },
+      { to: '/mail', label: 'ایمیل سازمانی', icon: 'mail', permission: 'mail.view', showMail: true },
+    ],
   },
   {
     title: 'مدیریت سامانه',
@@ -46,7 +51,7 @@ const NAV_GROUPS: NavGroup[] = [
 ];
 
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { can, vehicles, inspections, today, settings } = useApp();
+  const { can, vehicles, inspections, today, settings, mail } = useApp();
   const location = useLocation();
 
   const waitingCount = useMemo(
@@ -88,6 +93,11 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
               <div className="sidebar__group-title">{group.title}</div>
               {visible.map((item) => {
                 const active = isActive(item.to);
+                const badge = item.showMail
+                  ? mail.unreadCount
+                  : item.showWaiting
+                    ? waitingCount
+                    : 0;
                 return (
                   <NavLink
                     key={item.to}
@@ -99,9 +109,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
                   >
                     <Icon name={item.icon} size={17} />
                     <span className="grow">{item.label}</span>
-                    {item.showWaiting && waitingCount > 0 ? (
-                      <span className="sidebar__badge">{waitingCount}</span>
-                    ) : null}
+                    {badge > 0 ? <span className="sidebar__badge">{toFaDigits(badge)}</span> : null}
                   </NavLink>
                 );
               })}
@@ -111,8 +119,8 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
       </nav>
 
       <div className="sidebar__foot">
-        <div>نسخه نمایشی ۱٫۰ — داده‌های نمونه</div>
-        <div className="mt-8">شرکت کالا رسان چاپار</div>
+        <div>نسخه ۱٫۱ — {settings.systemName}</div>
+        <div className="mt-8">{settings.companyName}</div>
       </div>
     </aside>
   );

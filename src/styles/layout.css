@@ -164,7 +164,7 @@
 .topbar {
   height: var(--topbar-h);
   flex: 0 0 var(--topbar-h);
-  background: rgba(255, 255, 255, 0.97);
+  background: var(--surface-glass);
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
@@ -202,7 +202,7 @@
 .topbar__search input:focus {
   outline: none;
   border-color: var(--blue-400);
-  background: #fff;
+  background: var(--surface);
 }
 
 .topbar__search .icon {
@@ -241,7 +241,7 @@
   padding: 5px 8px 5px 12px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   transition: border-color var(--transition), box-shadow var(--transition);
 }
 
@@ -418,7 +418,7 @@
   inset-inline-end: 0;
   top: calc(100% + 8px);
   width: 252px;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow-md);

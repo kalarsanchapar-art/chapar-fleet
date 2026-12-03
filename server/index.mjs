@@ -5,26 +5,50 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { healthCheck } from './db.mjs';
-import { hashPassword, signToken, verifyPassword, verifyToken } from './auth.mjs';
+import {
+  hashPassword,
+  signOAuthState,
+  signToken,
+  verifyOAuthState,
+  verifyPassword,
+  verifyToken,
+} from './auth.mjs';
 import * as repo from './repository.mjs';
+import * as mail from './mail.mjs';
 import { ROLE_IDS } from './permissions.mjs';
+import {
+  assertSecureConfig,
+  corsOptions,
+  createLoginGuard,
+  createRateLimiter,
+  isProduction,
+  passwordIssues,
+  sanitizeText,
+  securityHeaders,
+} from './security.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.PORT || 4000);
 
+if (isProduction()) assertSecureConfig();
+
 const app = express();
-app.use(cors());
-app.use(express.json({ limit: '4mb' }));
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+app.use(securityHeaders);
+app.use(cors(corsOptions));
+app.use(express.json({ limit: '1mb' }));
 
 const fail = (res, message, status = 400) => res.status(status).json({ message });
 
-/** هر خطا با پیام فارسی → ۴۰۰؛ خطاهای دیتابیس → ۵۰۰ */
+/** خطاهای دیتابیس و سرویس‌های بیرونی به میان‌افزار خطا می‌روند. */
 const route = (handler) => async (req, res, next) => {
   try {
-    await handler(req, res);
+    await handler(req, res, next);
   } catch (error) {
-    if (error && error.code) {
+    if (error && (error.code || error.status)) {
       next(error);
       return;
     }
@@ -37,23 +61,59 @@ const replyWithData = async (res, extra = {}) => {
   res.json({ data, ...extra });
 };
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/* ── محدودیت نرخ ────────────────────────────────────────────── */
+
+const apiLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 300,
+  message: 'تعداد درخواست‌ها زیاد است؛ چند لحظه بعد دوباره تلاش کنید.',
+});
+
+const loginLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+  message: 'تعداد تلاش‌های ورود زیاد است؛ چند دقیقه بعد دوباره تلاش کنید.',
+});
+
+const loginGuard = createLoginGuard();
+const DUMMY_HASH = hashPassword('chapar-dummy-password-1');
+
+app.use('/api', apiLimiter);
+
 /* ── احراز هویت ─────────────────────────────────────────────── */
 
-function authenticate(req, res, next) {
-  const header = req.headers.authorization || '';
+const authenticate = route(async (req, res, next) => {
+  const header = String(req.headers.authorization || '');
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   if (!token) {
     fail(res, 'ابتدا وارد سامانه شوید.', 401);
     return;
   }
+
+  let payload;
   try {
-    const payload = verifyToken(token);
-    req.actor = { id: payload.sub, roleId: payload.role, fullName: payload.name };
-    next();
+    payload = verifyToken(token);
   } catch {
     fail(res, 'نشست شما منقضی شده است؛ دوباره وارد شوید.', 401);
+    return;
   }
-}
+
+  /* نقش و فعال بودن حساب از دیتابیس خوانده می‌شود تا تغییر نقش فوراً اعمال شود. */
+  const user = await repo.findUserById(String(payload.sub || ''));
+  if (!user) {
+    fail(res, 'حساب کاربری شما یافت نشد؛ دوباره وارد شوید.', 401);
+    return;
+  }
+  if (!user.active) {
+    fail(res, 'حساب کاربری شما غیرفعال است؛ با مدیر سامانه تماس بگیرید.', 403);
+    return;
+  }
+
+  req.actor = { id: user.id, roleId: user.roleId, fullName: user.fullName };
+  next();
+});
 
 function requirePermission(permission) {
   return async (req, res, next) => {
@@ -84,21 +144,57 @@ app.get(
   }),
 );
 
-/* ── ورود ───────────────────────────────────────────────────── */
+/* ── ورود (با ایمیل یا نام کاربری) ─────────────────────────── */
 
 app.post(
   '/api/auth/login',
+  loginLimiter,
   route(async (req, res) => {
-    const { username, password } = req.body || {};
-    if (!username || !password) {
-      fail(res, 'نام کاربری و گذرواژه را وارد کنید.');
+    const identifier = sanitizeText(req.body?.identifier ?? req.body?.username, 160).toLowerCase();
+    const password = typeof req.body?.password === 'string' ? req.body.password.slice(0, 128) : '';
+
+    if (!identifier || !password) {
+      fail(res, 'ایمیل یا نام کاربری و گذرواژه را وارد کنید.');
       return;
     }
-    const found = await repo.findUserByUsername(username);
-    if (!found || !verifyPassword(password, found.row.password_hash)) {
-      fail(res, 'نام کاربری یا گذرواژه نادرست است.', 401);
+    if (identifier.includes('@') && !EMAIL_PATTERN.test(identifier)) {
+      fail(res, 'قالب ایمیل درست نیست.');
       return;
     }
+
+    const guardKey = [`id:${identifier}`];
+    const lock = loginGuard.check(guardKey);
+    if (lock.locked) {
+      res.setHeader('Retry-After', String(lock.retryAfter));
+      fail(
+        res,
+        'به دلیل تلاش‌های ناموفق، ورود موقتاً قفل شده است؛ چند دقیقه بعد دوباره تلاش کنید.',
+        429,
+      );
+      return;
+    }
+
+    const found = await repo.findUserByIdentifier(identifier);
+    /* برای شناسه ناموجود هم هش بررسی می‌شود تا زمان پاسخ تفاوت نکند. */
+    const valid = found
+      ? verifyPassword(password, found.row.password_hash)
+      : verifyPassword(password, DUMMY_HASH);
+
+    if (!found || !valid) {
+      loginGuard.fail(guardKey);
+      await repo.addLog(
+        { id: 'system', fullName: 'سامانه' },
+        'auth.failed',
+        'تلاش ناموفق برای ورود با شناسه نادرست',
+        'session',
+        'auth',
+      );
+      fail(res, 'ایمیل/نام کاربری یا گذرواژه نادرست است.', 401);
+      return;
+    }
+
+    loginGuard.succeed(guardKey);
+
     if (!found.row.active) {
       fail(res, 'حساب کاربری شما غیرفعال است؛ با مدیر سامانه تماس بگیرید.', 403);
       return;
@@ -187,17 +283,33 @@ app.post(
 
 /* ── کاربران ────────────────────────────────────────────────── */
 
+function validateUserPayload(payload, { requirePassword }) {
+  const fullName = sanitizeText(payload.fullName, 160);
+  const username = sanitizeText(payload.username, 64).toLowerCase();
+  const email = sanitizeText(payload.email, 160).toLowerCase();
+  const phone = sanitizeText(payload.phone, 40);
+  const password = typeof payload.password === 'string' ? payload.password : '';
+
+  if (!fullName || !username) throw new Error('نام و نام کاربری الزامی است.');
+  if (email && !EMAIL_PATTERN.test(email)) throw new Error('قالب ایمیل کارمند درست نیست.');
+  if (!ROLE_IDS.includes(payload.roleId)) throw new Error('نقش کاربر نامعتبر است.');
+  if (requirePassword && !password) throw new Error('گذرواژه الزامی است.');
+  if (password) {
+    const issues = passwordIssues(password);
+    if (issues.length > 0) throw new Error(`گذرواژه ضعیف است؛ باید ${issues.join('، ')} داشته باشد.`);
+  }
+
+  return { fullName, username, email, phone, password, roleId: payload.roleId, active: payload.active !== false };
+}
+
 app.post(
   '/api/users',
   authenticate,
   requirePermission('admin.users'),
   route(async (req, res) => {
-    const payload = req.body || {};
-    if (!payload.fullName || !payload.username || !payload.password) {
-      throw new Error('نام، نام کاربری و گذرواژه الزامی است.');
-    }
-    if (!ROLE_IDS.includes(payload.roleId)) throw new Error('نقش کاربر نامعتبر است.');
-    await repo.createUser(payload, hashPassword(payload.password), req.actor);
+    const payload = validateUserPayload(req.body || {}, { requirePassword: true });
+    if (!req.body.id) throw new Error('شناسه کاربر ارسال نشده است.');
+    await repo.createUser({ ...payload, id: req.body.id }, hashPassword(payload.password), req.actor);
     await replyWithData(res);
   }),
 );
@@ -207,9 +319,7 @@ app.put(
   authenticate,
   requirePermission('admin.users'),
   route(async (req, res) => {
-    const payload = req.body || {};
-    if (!payload.fullName || !payload.username) throw new Error('نام و نام کاربری الزامی است.');
-    if (!ROLE_IDS.includes(payload.roleId)) throw new Error('نقش کاربر نامعتبر است.');
+    const payload = validateUserPayload(req.body || {}, { requirePassword: false });
     const passwordHash = payload.password ? hashPassword(payload.password) : null;
     await repo.updateUserRecord(req.params.id, payload, passwordHash, req.actor);
     await replyWithData(res);
@@ -257,11 +367,114 @@ app.post(
   '/api/logs',
   authenticate,
   route(async (req, res) => {
-    const { description } = req.body || {};
+    const description = sanitizeText(req.body?.description, 240);
     if (description) {
-      await repo.addLog(req.actor, 'report.export', String(description), 'report', 'export');
+      await repo.addLog(req.actor, 'report.export', description, 'report', 'export');
     }
     res.json({ ok: true });
+  }),
+);
+
+/* ── صندوق ایمیل سازمانی (اوت‌لوک) ─────────────────────────── */
+
+app.get(
+  '/api/mail/status',
+  authenticate,
+  requirePermission('mail.view'),
+  route(async (req, res) => {
+    res.json(await mail.status(req.actor.id));
+  }),
+);
+
+app.get(
+  '/api/mail/auth-url',
+  authenticate,
+  requirePermission('mail.view'),
+  route(async (req, res) => {
+    if (!mail.mailConfigured()) {
+      throw new Error(
+        'اتصال اوت‌لوک هنوز در سرور تنظیم نشده است؛ MICROSOFT_CLIENT_ID و MICROSOFT_CLIENT_SECRET را در .env بگذارید.',
+      );
+    }
+    res.json({ url: mail.authorizationUrl(signOAuthState(req.actor.id)) });
+  }),
+);
+
+app.get(
+  '/api/mail/callback',
+  route(async (req, res) => {
+    const { code, state, error } = req.query || {};
+    const target = `${mail.appOrigin()}/#/mail`;
+
+    if (error) {
+      res.redirect(`${target}?mail=denied`);
+      return;
+    }
+
+    const userId = verifyOAuthState(String(state || ''));
+    if (!userId || !code) {
+      res.redirect(`${target}?mail=invalid`);
+      return;
+    }
+
+    const actor = await repo.findUserById(userId);
+    if (!actor || !actor.active) {
+      res.redirect(`${target}?mail=invalid`);
+      return;
+    }
+
+    try {
+      await mail.connectUser(userId, String(code));
+      await repo.addLog(actor, 'mail.connect', 'اتصال صندوق ایمیل سازمانی به اوت‌لوک', 'mail', userId);
+      res.redirect(`${target}?mail=connected`);
+    } catch (error_) {
+      console.error('[chapar-mail] اتصال ناموفق:', error_?.message || error_);
+      res.redirect(`${target}?mail=failed`);
+    }
+  }),
+);
+
+app.post(
+  '/api/mail/disconnect',
+  authenticate,
+  requirePermission('mail.view'),
+  route(async (req, res) => {
+    await mail.disconnectUser(req.actor.id);
+    await repo.addLog(
+      req.actor,
+      'mail.disconnect',
+      'قطع اتصال صندوق ایمیل سازمانی از اوت‌لوک',
+      'mail',
+      req.actor.id,
+    );
+    res.json({ ok: true });
+  }),
+);
+
+app.get(
+  '/api/mail/messages',
+  authenticate,
+  requirePermission('mail.view'),
+  route(async (req, res) => {
+    res.json(await mail.inbox(req.actor.id, req.query?.top));
+  }),
+);
+
+app.get(
+  '/api/mail/messages/:id',
+  authenticate,
+  requirePermission('mail.view'),
+  route(async (req, res) => {
+    res.json(await mail.message(req.actor.id, req.params.id));
+  }),
+);
+
+app.post(
+  '/api/mail/messages/:id/read',
+  authenticate,
+  requirePermission('mail.view'),
+  route(async (req, res) => {
+    res.json(await mail.markRead(req.actor.id, req.params.id));
   }),
 );
 
@@ -269,7 +482,14 @@ app.post(
 
 const distDir = path.join(ROOT, 'dist');
 if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
+  app.use(
+    express.static(distDir, {
+      index: false,
+      setHeaders: (res, filePath) => {
+        if (String(filePath).endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+      },
+    }),
+  );
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/')) {
       next();
@@ -279,15 +499,38 @@ if (fs.existsSync(distDir)) {
   });
 }
 
+app.use('/api', (_req, res) => {
+  res.status(404).json({ message: 'مسیر مورد نظر یافت نشد.' });
+});
+
 app.use((_req, res) => {
   res.status(404).json({ message: 'مسیر مورد نظر یافت نشد.' });
 });
 
 app.use((error, _req, res, _next) => {
-  console.error('[chapar]', error);
-  res.status(500).json({ message: 'خطای غیرمنتظره در سرور رخ داد.' });
+  const status = Number(error?.status) || 500;
+
+  if (error?.code) {
+    console.error('[chapar] خطای دیتابیس:', error.code);
+    res.status(503).json({ message: 'ارتباط با دیتابیس برقرار نشد؛ چند لحظه بعد دوباره تلاش کنید.' });
+    return;
+  }
+
+  if (status >= 500) {
+    console.error('[chapar]', error?.message || error);
+    res.status(status).json({ message: error?.publicMessage || 'خطای غیرمنتظره در سرور رخ داد.' });
+    return;
+  }
+
+  res.status(status).json({ message: error?.publicMessage || error?.message || 'درخواست انجام نشد.' });
 });
 
 app.listen(PORT, () => {
   console.log(`✔ سرور چاپار روی پورت ${PORT} آماده است — http://localhost:${PORT}`);
+  if (!isProduction()) {
+    console.log('  حالت توسعه: پیام‌های خطا دقیق‌تر گزارش می‌شوند.');
+  }
+  if (!mail.mailConfigured()) {
+    console.log('  صندوق ایمیل اوت‌لوک تنظیم نشده است (MICROSOFT_CLIENT_ID/SECRET/REDIRECT_URI).');
+  }
 });
