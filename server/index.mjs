@@ -707,6 +707,111 @@ app.get(
   }),
 );
 
+app.get(
+  '/api/security/events',
+  authenticate,
+  requirePermission('security.view'),
+  route(async (req, res) => {
+    const dateFilter = (value) => {
+      const date = sanitizeText(value, 10);
+      if (!date) return '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('قالب تاریخ فیلتر معتبر نیست.');
+      const parsed = new Date(`${date}T00:00:00Z`);
+      if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+        throw new Error('قالب تاریخ فیلتر معتبر نیست.');
+      }
+      return date;
+    };
+    res.json(await securityRepo.listSecurityEvents({
+      plate: sanitizeText(req.query?.plate, 32),
+      route: sanitizeText(req.query?.route, 200),
+      direction: sanitizeText(req.query?.direction, 8),
+      lineId: sanitizeText(req.query?.lineId, 64),
+      shiftId: sanitizeText(req.query?.shiftId, 64),
+      xrayStatus: sanitizeText(req.query?.xrayStatus, 16),
+      from: dateFilter(req.query?.from),
+      to: dateFilter(req.query?.to),
+      page: Number.parseInt(String(req.query?.page || '1'), 10),
+      pageSize: Number.parseInt(String(req.query?.pageSize || '30'), 10),
+    }));
+  }),
+);
+
+function securityAttachmentUpload(entityType) {
+  return route(async (req, res) => {
+    const mimeType = String(req.headers['content-type'] || '').split(';')[0].toLowerCase();
+    const image = IMAGE_TYPES[mimeType];
+    const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (!image || buffer.length < 12 || !image.signature(buffer)) {
+      fail(res, 'فایل باید تصویر معتبر JPEG، PNG یا WebP باشد.');
+      return;
+    }
+    await fs.promises.mkdir(UPLOAD_DIR, { recursive: true, mode: 0o750 });
+    const fileName = `security-${entityType}-${crypto.randomUUID()}${image.extension}`;
+    const filePath = path.join(UPLOAD_DIR, fileName);
+    await fs.promises.writeFile(filePath, buffer, { flag: 'wx', mode: 0o640 });
+    try {
+      const attachment = await securityRepo.createSecurityAttachment({
+        id: crypto.randomUUID(),
+        entityType,
+        entityId: req.params.id,
+        fileName,
+        mimeType,
+        sizeBytes: buffer.length,
+      }, req.actor);
+      res.status(201).json({ attachment });
+    } catch (error) {
+      await fs.promises.unlink(filePath).catch(() => undefined);
+      throw error;
+    }
+  });
+}
+
+app.post(
+  '/api/security/events/:id/attachments',
+  authenticate,
+  requirePermission('security.events.manage'),
+  express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '8mb' }),
+  securityAttachmentUpload('event'),
+);
+
+app.post(
+  '/api/security/violations/:id/attachments',
+  authenticate,
+  requirePermission('security.violations.manage'),
+  express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '8mb' }),
+  securityAttachmentUpload('violation'),
+);
+
+app.get(
+  '/api/security/attachments/:id',
+  authenticate,
+  requirePermission('security.view'),
+  route(async (req, res) => {
+    const attachment = await securityRepo.getSecurityAttachment(req.params.id);
+    if (!attachment) {
+      fail(res, 'پیوست حراست یافت نشد.', 404);
+      return;
+    }
+    const filePath = path.join(UPLOAD_DIR, path.basename(attachment.fileName));
+    try {
+      await fs.promises.access(filePath, fs.constants.R_OK);
+    } catch {
+      fail(res, 'فایل تصویر روی دیسک در دسترس نیست.', 404);
+      return;
+    }
+    res.setHeader('Content-Type', attachment.mimeType);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const stream = fs.createReadStream(filePath);
+    stream.on('error', () => {
+      if (!res.headersSent) fail(res, 'خواندن تصویر حراست انجام نشد.', 500);
+      else res.destroy();
+    });
+    stream.pipe(res);
+  }),
+);
+
 app.post(
   '/api/security/events',
   authenticate,
@@ -714,24 +819,32 @@ app.post(
   route(async (req, res) => {
     const plate = sanitizeText(req.body?.plate, 32);
     const direction = String(req.body?.direction || '');
+    const xrayStatus = String(req.body?.xrayStatus || 'pending');
     const occurredAt = req.body?.occurredAt ? new Date(req.body.occurredAt) : new Date();
     if (!plate) throw new Error('پلاک کامیون الزامی است.');
     if (!['entry', 'exit'].includes(direction)) throw new Error('نوع ورود یا خروج معتبر نیست.');
+    if (!['pending', 'clear', 'flagged', 'not_required'].includes(xrayStatus)) throw new Error('وضعیت ایکس‌ری معتبر نیست.');
     if (Number.isNaN(occurredAt.getTime()) || occurredAt.getTime() > Date.now() + 5 * 60 * 1000) {
       throw new Error('زمان ثبت تردد معتبر نیست.');
     }
+    const eventId = crypto.randomUUID();
     await securityRepo.createGateEvent({
-      id: crypto.randomUUID(),
+      id: eventId,
       plate,
       direction,
       lineId: sanitizeText(req.body?.lineId, 64),
+      shiftId: sanitizeText(req.body?.shiftId, 64),
       driverName: sanitizeText(req.body?.driverName, 160),
       carrier: sanitizeText(req.body?.carrier, 160),
       cargo: sanitizeText(req.body?.cargo, 200),
+      source: sanitizeText(req.body?.source, 120),
+      destination: sanitizeText(req.body?.destination, 120),
+      route: sanitizeText(req.body?.route, 200),
+      xrayStatus,
       occurredAt: occurredAt.toISOString(),
       notes: sanitizeText(req.body?.notes, 1000),
     }, req.actor);
-    res.json({ data: await securityRepo.getSecurityBootstrap(req.actor.id) });
+    res.json({ eventId, data: await securityRepo.getSecurityBootstrap(req.actor.id) });
   }),
 );
 
@@ -746,10 +859,11 @@ app.post(
     const severity = String(req.body?.severity || 'medium');
     if (!plate || !type || !details) throw new Error('پلاک، نوع تخلف و شرح آن الزامی است.');
     if (!['low', 'medium', 'high', 'critical'].includes(severity)) throw new Error('شدت تخلف معتبر نیست.');
+    const violationId = crypto.randomUUID();
     await securityRepo.createSecurityViolation({
-      id: crypto.randomUUID(), plate, type, details, severity,
+      id: violationId, plate, type, details, severity,
     }, req.actor);
-    res.json({ data: await securityRepo.getSecurityBootstrap(req.actor.id) });
+    res.json({ violationId, data: await securityRepo.getSecurityBootstrap(req.actor.id) });
   }),
 );
 

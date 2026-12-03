@@ -7,7 +7,9 @@ import type {
   Inspection,
   InspectionAuditPage,
   InspectionPage,
+  SecurityAttachment,
   SecurityBootstrap,
+  SecurityEventPage,
   SecurityVehicle,
   SecurityViolation,
 } from '../types';
@@ -271,9 +273,36 @@ export const api = {
   securityAlerts(): Promise<{ violations: SecurityViolation[] }> {
     return request<{ violations: SecurityViolation[] }>('/security/alerts');
   },
-  securityPost(path: string, body: unknown): Promise<{ data: SecurityBootstrap }> {
-    return request<{ data: SecurityBootstrap }>(path, { method: 'POST', body: JSON.stringify(body) });
+  securityPost(path: string, body: unknown): Promise<{ data: SecurityBootstrap; eventId?: string; violationId?: string }> {
+    return request<{ data: SecurityBootstrap; eventId?: string; violationId?: string }>(path, { method: 'POST', body: JSON.stringify(body) });
   },
+  securityEvents(filters: Record<string, string | number>): Promise<SecurityEventPage> {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (String(value)) params.set(key, String(value));
+    });
+    return request<SecurityEventPage>(`/security/events?${params.toString()}`);
+  },
+  uploadSecurityAttachment(entityType: 'events' | 'violations', entityId: string, file: File): Promise<{ attachment: SecurityAttachment }> {
+    return fetch(`${BASE}/security/${entityType}/${encodeURIComponent(entityId)}/attachments`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': file.type,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: file,
+    }).then(async (response) => {
+      const payload = (await response.json().catch(() => null)) as { message?: string; attachment?: SecurityAttachment } | null;
+      if (!response.ok) throw new ApiError(payload?.message || 'بارگذاری پیوست انجام نشد.', response.status);
+      if (!payload?.attachment) throw new ApiError('پاسخ بارگذاری پیوست قابل خواندن نیست.', response.status);
+      return { attachment: payload.attachment };
+    });
+  },
+  securityAttachment(id: string): Promise<Blob> {
+    return authorizedBlob(`/security/attachments/${encodeURIComponent(id)}`);
+  },
+
   securityPatch(path: string, body: unknown): Promise<{ data: SecurityBootstrap }> {
     return request<{ data: SecurityBootstrap }>(path, { method: 'PATCH', body: JSON.stringify(body) });
   },

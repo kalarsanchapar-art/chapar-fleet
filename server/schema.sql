@@ -172,10 +172,15 @@ CREATE TABLE IF NOT EXISTS security_gate_events (
   vehicle_id VARCHAR(64) NULL,
   direction VARCHAR(8) NOT NULL,
   line_id VARCHAR(64) NULL,
+  shift_id VARCHAR(64) NULL,
   division VARCHAR(120) NOT NULL DEFAULT '',
   driver_name VARCHAR(160) NOT NULL DEFAULT '',
   carrier VARCHAR(160) NOT NULL DEFAULT '',
   cargo VARCHAR(200) NOT NULL DEFAULT '',
+  source VARCHAR(120) NOT NULL DEFAULT '',
+  destination VARCHAR(120) NOT NULL DEFAULT '',
+  route VARCHAR(200) NOT NULL DEFAULT '',
+  xray_status VARCHAR(16) NOT NULL DEFAULT 'pending',
   occurred_at DATETIME NOT NULL,
   notes TEXT NULL,
   created_by_id VARCHAR(64) NOT NULL,
@@ -227,4 +232,19 @@ CREATE TABLE IF NOT EXISTS vehicle_photos (
   uploaded_at DATETIME NOT NULL,
   PRIMARY KEY (id),
   KEY idx_vehicle_photos_latest (vehicle_id, uploaded_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- پیوست‌های تصویری رخداد و تخلف حراست، با فایل‌های امن در UPLOAD_DIR.
+CREATE TABLE IF NOT EXISTS security_attachments (
+  id VARCHAR(64) NOT NULL,
+  entity_type VARCHAR(16) NOT NULL,
+  entity_id VARCHAR(64) NOT NULL,
+  file_name VARCHAR(180) NOT NULL,
+  mime_type VARCHAR(32) NOT NULL,
+  size_bytes INT UNSIGNED NOT NULL,
+  uploaded_by_id VARCHAR(64) NOT NULL,
+  uploaded_by_name VARCHAR(160) NOT NULL,
+  uploaded_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_security_attachments_entity (entity_type, entity_id, uploaded_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -161,6 +161,7 @@ export type ActivityAction =
   | 'security.violation.status'
   | 'security.line'
   | 'security.shift'
+  | 'security.attachment'
   | 'vehicle.photo'
   | 'backup.create';
 
@@ -286,18 +287,36 @@ export interface SecurityShift {
   active: boolean;
 }
 
+export type SecurityXrayStatus = 'pending' | 'clear' | 'flagged' | 'not_required';
+
+export interface SecurityAttachment {
+  id: string;
+  entityType: 'event' | 'violation';
+  entityId: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedByName: string;
+  uploadedAt: string;
+}
+
 export interface SecurityGateEvent {
   id: string;
   plate: string;
   vehicleId: string;
   direction: SecurityDirection;
   lineId: string;
+  shiftId: string;
   division: string;
   driverName: string;
   carrier: string;
   cargo: string;
+  source: string;
+  destination: string;
+  route: string;
+  xrayStatus: SecurityXrayStatus;
   occurredAt: string;
   notes: string;
+  attachments: SecurityAttachment[];
   createdByName: string;
   createdAt: string;
 }
@@ -310,6 +329,7 @@ export interface SecurityViolation {
   severity: SecuritySeverity;
   status: 'open' | 'closed';
   details: string;
+  attachments: SecurityAttachment[];
   reportedByName: string;
   createdAt: string;
 }
@@ -340,6 +360,13 @@ export interface SecurityBootstrap {
   violations: SecurityViolation[];
   notifications: SecurityNotification[];
   history: SecurityHistoryItem[];
+}
+
+export interface SecurityEventPage {
+  events: SecurityGateEvent[];
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 export interface SecurityVehicle {

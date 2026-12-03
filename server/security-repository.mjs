@@ -23,23 +23,39 @@ const mapShift = (row) => ({
   active: Boolean(row.active),
 });
 
-const mapEvent = (row) => ({
+const mapAttachment = (row) => ({
+  id: row.id,
+  entityType: row.entity_type,
+  entityId: row.entity_id,
+  mimeType: row.mime_type,
+  sizeBytes: Number(row.size_bytes || 0),
+  uploadedByName: row.uploaded_by_name,
+  uploadedAt: asIso(row.uploaded_at),
+});
+
+const mapEvent = (row, attachments = []) => ({
   id: row.id,
   plate: row.plate,
   vehicleId: row.vehicle_id || '',
   direction: row.direction,
   lineId: row.line_id || '',
+  shiftId: row.shift_id || '',
   division: row.division || '',
   driverName: row.driver_name || '',
   carrier: row.carrier || '',
   cargo: row.cargo || '',
+  source: row.source || '',
+  destination: row.destination || '',
+  route: row.route || '',
+  xrayStatus: row.xray_status || 'pending',
   occurredAt: asIso(row.occurred_at),
   notes: row.notes || '',
+  attachments,
   createdByName: row.created_by_name,
   createdAt: asIso(row.created_at),
 });
 
-const mapViolation = (row) => ({
+const mapViolation = (row, attachments = []) => ({
   id: row.id,
   plate: row.plate,
   vehicleId: row.vehicle_id || '',
@@ -47,6 +63,7 @@ const mapViolation = (row) => ({
   severity: row.severity,
   status: row.status,
   details: row.details,
+  attachments,
   reportedByName: row.reported_by_name,
   createdAt: asIso(row.created_at),
 });
@@ -77,19 +94,27 @@ export async function getOpenSecurityViolations(limit = 5) {
 }
 
 export async function getSecurityBootstrap(userId) {
-  const [lineRows, shiftRows, eventRows, violationRows, notificationRows, historyRows] = await Promise.all([
+  const [lineRows, shiftRows, eventRows, violationRows, notificationRows, historyRows, attachmentRows] = await Promise.all([
     query('SELECT * FROM security_lines ORDER BY active DESC, division, name'),
     query('SELECT * FROM security_shifts ORDER BY active DESC, start_time, name'),
     query('SELECT * FROM security_gate_events ORDER BY occurred_at DESC LIMIT 500'),
     query("SELECT * FROM security_violations ORDER BY (status = 'open') DESC, created_at DESC LIMIT 300"),
     query('SELECT * FROM internal_notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 100', [userId]),
     query("SELECT id, at, user_id, user_name, action, description, entity_type, entity_id FROM activity_logs WHERE entity_type = 'security' ORDER BY at DESC LIMIT 200"),
+    query('SELECT * FROM security_attachments ORDER BY uploaded_at DESC LIMIT 1500'),
   ]);
+  const attachmentsByEntity = new Map();
+  for (const row of attachmentRows) {
+    const key = `${row.entity_type}:${row.entity_id}`;
+    const list = attachmentsByEntity.get(key) || [];
+    list.push(mapAttachment(row));
+    attachmentsByEntity.set(key, list);
+  }
   return {
     lines: lineRows.map(mapLine),
     shifts: shiftRows.map(mapShift),
-    events: eventRows.map(mapEvent),
-    violations: violationRows.map(mapViolation),
+    events: eventRows.map((row) => mapEvent(row, attachmentsByEntity.get(`event:${row.id}`) || [])),
+    violations: violationRows.map((row) => mapViolation(row, attachmentsByEntity.get(`violation:${row.id}`) || [])),
     notifications: notificationRows.map(mapNotification),
     history: historyRows.map((row) => ({
       id: row.id,
@@ -99,6 +124,67 @@ export async function getSecurityBootstrap(userId) {
       description: row.description,
       entityId: row.entity_id,
     })),
+  };
+}
+
+export async function listSecurityEvents(filters = {}) {
+  const conditions = [];
+  const params = [];
+  if (filters.plate) {
+    conditions.push('plate LIKE ?');
+    params.push(`%${filters.plate}%`);
+  }
+  if (filters.route) {
+    conditions.push('route LIKE ?');
+    params.push(`%${filters.route}%`);
+  }
+  if (filters.direction === 'entry' || filters.direction === 'exit') {
+    conditions.push('direction = ?');
+    params.push(filters.direction);
+  }
+  if (filters.lineId) {
+    conditions.push('line_id = ?');
+    params.push(filters.lineId);
+  }
+  if (filters.shiftId) {
+    conditions.push('shift_id = ?');
+    params.push(filters.shiftId);
+  }
+  if (filters.xrayStatus && ['pending', 'clear', 'flagged', 'not_required'].includes(filters.xrayStatus)) {
+    conditions.push('xray_status = ?');
+    params.push(filters.xrayStatus);
+  }
+  if (filters.from) {
+    conditions.push('occurred_at >= ?');
+    params.push(`${filters.from} 00:00:00`);
+  }
+  if (filters.to) {
+    conditions.push('occurred_at < DATE_ADD(?, INTERVAL 1 DAY)');
+    params.push(`${filters.to} 00:00:00`);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const page = Math.max(1, Math.min(100000, Number(filters.page) || 1));
+  const pageSize = Math.max(1, Math.min(200, Number(filters.pageSize) || 30));
+  const offset = (page - 1) * pageSize;
+  const [countRows, eventRows] = await Promise.all([
+    query(`SELECT COUNT(*) AS total FROM security_gate_events ${where}`, params),
+    query(`SELECT * FROM security_gate_events ${where} ORDER BY occurred_at DESC, id DESC LIMIT ? OFFSET ?`, [...params, pageSize, offset]),
+  ]);
+  const ids = eventRows.map((row) => row.id);
+  const attachmentRows = ids.length
+    ? await query(`SELECT * FROM security_attachments WHERE entity_type = 'event' AND entity_id IN (${ids.map(() => '?').join(',')}) ORDER BY uploaded_at DESC`, ids)
+    : [];
+  const attachmentsByEvent = new Map();
+  for (const row of attachmentRows) {
+    const list = attachmentsByEvent.get(row.entity_id) || [];
+    list.push(mapAttachment(row));
+    attachmentsByEvent.set(row.entity_id, list);
+  }
+  return {
+    events: eventRows.map((row) => mapEvent(row, attachmentsByEvent.get(row.id) || [])),
+    total: Number(countRows[0]?.total || 0),
+    page,
+    pageSize,
   };
 }
 
@@ -150,15 +236,19 @@ export async function createGateEvent(payload, actor) {
     if (!lines[0]) throw new Error('خط حراست انتخاب‌شده معتبر یا فعال نیست.');
     division = lines[0].division || '';
   }
+  if (payload.shiftId) {
+    const shifts = await query('SELECT id FROM security_shifts WHERE id = ? AND active = 1 LIMIT 1', [payload.shiftId]);
+    if (!shifts[0]) throw new Error('شیفت حراست انتخاب‌شده معتبر یا فعال نیست.');
+  }
   const vehicleId = await matchVehicleId(payload.plate);
   await run(
     `INSERT INTO security_gate_events
-      (id, plate, vehicle_id, direction, line_id, division, driver_name, carrier, cargo, occurred_at,
-       notes, created_by_id, created_by_name, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [payload.id, payload.plate, vehicleId, payload.direction, payload.lineId || null, division,
-      payload.driverName, payload.carrier, payload.cargo, toSqlDateTime(payload.occurredAt),
-      payload.notes, actor.id, actor.fullName, toSqlDateTime()],
+      (id, plate, vehicle_id, direction, line_id, shift_id, division, driver_name, carrier, cargo, source, destination, route,
+       xray_status, occurred_at, notes, created_by_id, created_by_name, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [payload.id, payload.plate, vehicleId, payload.direction, payload.lineId || null, payload.shiftId || null, division,
+      payload.driverName, payload.carrier, payload.cargo, payload.source || '', payload.destination || '', payload.route || '',
+      payload.xrayStatus || 'pending', toSqlDateTime(payload.occurredAt), payload.notes, actor.id, actor.fullName, toSqlDateTime()],
   );
   await addLog(actor, 'security.event', `ثبت ${payload.direction === 'entry' ? 'ورود' : 'خروج'} کامیون ${payload.plate}${division ? ` در ${division}` : ''}`, 'security', payload.id);
 }
@@ -232,6 +322,37 @@ export async function setSecurityShiftActive(id, active, actor) {
 
 export async function markNotificationRead(id, userId) {
   await run('UPDATE internal_notifications SET read_at = ? WHERE id = ? AND user_id = ? AND read_at IS NULL', [toSqlDateTime(), id, userId]);
+}
+
+export async function createSecurityAttachment(attachment, actor) {
+  const isEvent = attachment.entityType === 'event';
+  const table = isEvent ? 'security_gate_events' : 'security_violations';
+  const rows = await query(`SELECT id, plate FROM ${table} WHERE id = ? LIMIT 1`, [attachment.entityId]);
+  if (!rows[0]) throw new Error('رکورد حراست برای پیوست یافت نشد.');
+  const countRows = await query('SELECT COUNT(*) AS total FROM security_attachments WHERE entity_type = ? AND entity_id = ?', [attachment.entityType, attachment.entityId]);
+  if (Number(countRows[0]?.total || 0) >= 10) throw new Error('برای هر رکورد حداکثر ۱۰ تصویر می‌توان ثبت کرد.');
+  const uploadedAt = toSqlDateTime();
+  await run(
+    `INSERT INTO security_attachments (id, entity_type, entity_id, file_name, mime_type, size_bytes, uploaded_by_id, uploaded_by_name, uploaded_at)
+     VALUES (?,?,?,?,?,?,?,?,?)`,
+    [attachment.id, attachment.entityType, attachment.entityId, attachment.fileName, attachment.mimeType,
+      attachment.sizeBytes, actor.id, actor.fullName, uploadedAt],
+  );
+  await addLog(actor, 'security.attachment', `افزودن تصویر به ${isEvent ? 'رویداد تردد' : 'تخلف'} پلاک ${rows[0].plate}`, 'security', attachment.entityId);
+  return {
+    id: attachment.id,
+    entityType: attachment.entityType,
+    entityId: attachment.entityId,
+    mimeType: attachment.mimeType,
+    sizeBytes: attachment.sizeBytes,
+    uploadedByName: actor.fullName,
+    uploadedAt: asIso(uploadedAt),
+  };
+}
+
+export async function getSecurityAttachment(id) {
+  const rows = await query('SELECT * FROM security_attachments WHERE id = ? LIMIT 1', [id]);
+  return rows[0] ? { ...mapAttachment(rows[0]), fileName: rows[0].file_name } : null;
 }
 
 export async function createVehiclePhoto(photo, actor) {

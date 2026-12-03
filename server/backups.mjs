@@ -13,6 +13,7 @@ const TABLES = [
   ['role_permissions', 'role_id, permission'], ['app_settings', 'id'], ['mail_accounts', 'user_id'],
   ['security_lines', 'id'], ['security_shifts', 'id'], ['security_gate_events', 'id'],
   ['security_violations', 'id'], ['internal_notifications', 'id'], ['vehicle_photos', 'id'],
+  ['security_attachments', 'id'],
 ];
 
 async function writeTableSnapshot(table, orderBy, directory) {
@@ -69,12 +70,33 @@ export async function createBackup() {
     }
   }
 
+  const securityAttachments = await query('SELECT id, file_name FROM security_attachments ORDER BY uploaded_at');
+  await fsp.mkdir(path.join(directory, 'images', 'security'), { recursive: true, mode: 0o700 });
+  let copiedSecurityAttachments = 0;
+  const missingSecurityAttachments = [];
+  for (const attachment of securityAttachments) {
+    const safeName = path.basename(String(attachment.file_name || ''));
+    if (!safeName) continue;
+    try {
+      await fsp.copyFile(path.join(UPLOAD_DIR, safeName), path.join(directory, 'images', 'security', safeName));
+      copiedSecurityAttachments += 1;
+    } catch (error) {
+      if (error?.code === 'ENOENT') missingSecurityAttachments.push(String(attachment.id));
+      else throw error;
+    }
+  }
+
   const manifest = {
     id,
     createdAt: new Date().toISOString(),
     tables,
     photos: { metadataRows: photos.length, copiedFiles: copiedPhotos, missing: missingPhotos },
-    note: 'این نسخه پشتیبان شامل ردیف‌های MySQL به قالب JSON Lines و تصاویر ذخیره‌شده روی دیسک است؛ فایل‌ها را در محل امن دیگری نیز نگهداری کنید.',
+    securityAttachments: {
+      metadataRows: securityAttachments.length,
+      copiedFiles: copiedSecurityAttachments,
+      missing: missingSecurityAttachments,
+    },
+    note: 'این نسخه پشتیبان شامل ردیف‌های MySQL به قالب JSON Lines و تصاویر ذخیره‌شده روی دیسک است؛ فایل‌ها را در محل امن دیگری نیز نگهداری کنید.'
   };
   await fsp.writeFile(path.join(directory, 'manifest.json'), JSON.stringify(manifest, null, 2), { mode: 0o600 });
   const files = await snapshotFiles(directory);

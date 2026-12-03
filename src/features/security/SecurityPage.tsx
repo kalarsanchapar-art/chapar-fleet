@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useApp } from '../../state/AppStore';
 import { api } from '../../lib/api';
-import type { SecurityBootstrap, SecuritySeverity, SecurityVehicle } from '../../types';
+import type { SecurityBootstrap, SecurityEventPage, SecuritySeverity, SecurityVehicle } from '../../types';
 import { formatDateTime } from '../../lib/dates';
 import { formatPlate } from '../../lib/plates';
 import { toFaDigits } from '../../lib/digits';
@@ -14,6 +14,7 @@ import { Field, Input, SearchField, Select, Textarea } from '../../components/ui
 import { PlateBadge } from '../../components/ui/PlateBadge';
 import { ProtectedVehiclePhoto } from '../../components/ui/ProtectedVehiclePhoto';
 import { Icon } from '../../components/ui/Icon';
+import { SecurityAttachmentGallery } from './SecurityAttachmentGallery';
 
 const EMPTY: SecurityBootstrap = {
   lines: [],
@@ -38,6 +39,13 @@ const SEVERITY_TONES: Record<SecuritySeverity, 'ok' | 'warn' | 'danger' | 'neutr
   critical: 'danger',
 };
 
+const XRAY_LABELS = {
+  pending: 'بررسی نشده',
+  clear: 'سالم',
+  flagged: 'نیازمند بررسی',
+  not_required: 'بدون نیاز',
+} as const;
+
 function localDateTime(): string {
   const date = new Date();
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
@@ -60,13 +68,25 @@ export function SecurityPage() {
   const [searching, setSearching] = useState(false);
   const [vehicles, setVehicles] = useState<SecurityVehicle[]>([]);
   const [selectedVehicle, setSelectedVehicle] = useState<SecurityVehicle | null>(null);
+  const [gateFiles, setGateFiles] = useState<File[]>([]);
+  const [violationFiles, setViolationFiles] = useState<File[]>([]);
+  const [eventPage, setEventPage] = useState<SecurityEventPage>({ events: [], total: 0, page: 1, pageSize: 30 });
+  const [eventPageNumber, setEventPageNumber] = useState(1);
+  const [eventPageLoading, setEventPageLoading] = useState(false);
+  const [eventPageRevision, setEventPageRevision] = useState(0);
+  const [eventFilters, setEventFilters] = useState({ plate: '', direction: '', lineId: '', shiftId: '', xrayStatus: '', from: '', to: '', route: '' });
   const [gate, setGate] = useState({
     plate: '',
     direction: 'entry' as 'entry' | 'exit',
     lineId: '',
+    shiftId: '',
     driverName: '',
     carrier: '',
     cargo: '',
+    source: '',
+    destination: '',
+    route: '',
+    xrayStatus: 'pending' as 'pending' | 'clear' | 'flagged' | 'not_required',
     occurredAt: localDateTime(),
     notes: '',
   });
@@ -97,6 +117,17 @@ export function SecurityPage() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (!serverMode) return undefined;
+    let active = true;
+    setEventPageLoading(true);
+    api.securityEvents({ ...eventFilters, page: eventPageNumber, pageSize: 30 })
+      .then((response) => { if (active) setEventPage(response); })
+      .catch((error: unknown) => { if (active) notify(error instanceof Error ? error.message : 'گزارش تردد دریافت نشد.', 'danger'); })
+      .finally(() => { if (active) setEventPageLoading(false); });
+    return () => { active = false; };
+  }, [serverMode, eventFilters, eventPageNumber, eventPageRevision, notify]);
 
   useEffect(() => {
     if (!serverMode || query.trim().length < 2) {
@@ -132,13 +163,29 @@ export function SecurityPage() {
       notify('پلاک کامیون را وارد کنید.', 'warn');
       return;
     }
+    if (gateFiles.length > 10) {
+      notify('برای هر رویداد حداکثر ۱۰ تصویر پیوست کنید.', 'warn');
+      return;
+    }
     try {
       const response = await api.securityPost('/security/events', {
         ...gate,
         occurredAt: new Date(gate.occurredAt).toISOString(),
       });
       setData(response.data);
-      setGate((current) => ({ ...current, plate: '', driverName: '', carrier: '', cargo: '', notes: '', occurredAt: localDateTime() }));
+      setGate((current) => ({ ...current, plate: '', driverName: '', carrier: '', cargo: '', source: '', destination: '', route: '', xrayStatus: 'pending', notes: '', occurredAt: localDateTime() }));
+      const files = gateFiles;
+      setGateFiles([]);
+      if (response.eventId && files.length) {
+        const uploads = await Promise.allSettled(files.map((file) => api.uploadSecurityAttachment('events', response.eventId!, file)));
+        await refresh();
+        if (uploads.some((item) => item.status === 'rejected')) {
+          setEventPageRevision((revision) => revision + 1);
+          notify('تردد ثبت شد، اما بارگذاری یک یا چند تصویر انجام نشد.', 'warn');
+          return;
+        }
+      }
+      setEventPageRevision((revision) => revision + 1);
       notify('تردد کامیون ثبت شد.', 'ok');
     } catch (error) {
       notify(error instanceof Error ? error.message : 'ثبت تردد انجام نشد.', 'danger');
@@ -147,10 +194,24 @@ export function SecurityPage() {
 
   const submitViolation = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (violationFiles.length > 10) {
+      notify('برای هر تخلف حداکثر ۱۰ تصویر پیوست کنید.', 'warn');
+      return;
+    }
     try {
       const response = await api.securityPost('/security/violations', violation);
       setData(response.data);
       setViolation({ plate: '', type: 'تردد غیرمجاز', severity: 'medium', details: '' });
+      const files = violationFiles;
+      setViolationFiles([]);
+      if (response.violationId && files.length) {
+        const uploads = await Promise.allSettled(files.map((file) => api.uploadSecurityAttachment('violations', response.violationId!, file)));
+        await refresh();
+        if (uploads.some((item) => item.status === 'rejected')) {
+          notify('تخلف ثبت شد، اما بارگذاری یک یا چند تصویر انجام نشد.', 'warn');
+          return;
+        }
+      }
       notify('تخلف ثبت و اعلان داخلی ارسال شد.', 'ok');
     } catch (error) {
       notify(error instanceof Error ? error.message : 'ثبت تخلف انجام نشد.', 'danger');
@@ -223,23 +284,33 @@ export function SecurityPage() {
   const exportEvents = () => {
     exportToExcel(
       'chapar-security-gate-events',
-      ['پلاک', 'نوع تردد', 'خط', 'تقسیم‌بندی', 'راننده', 'شرکت حمل', 'بار', 'زمان', 'ثبت‌کننده', 'توضیحات'],
-      data.events.map((item) => [
+      ['پلاک', 'نوع تردد', 'خط', 'شیفت', 'تقسیم‌بندی', 'مبدأ', 'مقصد', 'مسیر', 'ایکس‌ری', 'راننده', 'شرکت حمل', 'بار', 'زمان', 'توضیحات'],
+      eventPage.events.map((item) => [
         item.plate,
         item.direction === 'entry' ? 'ورود' : 'خروج',
         data.lines.find((entry) => entry.id === item.lineId)?.name || '—',
+        data.shifts.find((entry) => entry.id === item.shiftId)?.name || '—',
         item.division,
+        item.source,
+        item.destination,
+        item.route,
+        XRAY_LABELS[item.xrayStatus],
         item.driverName,
         item.carrier,
         item.cargo,
         formatDateTime(item.occurredAt),
-        item.createdByName,
         item.notes,
       ]),
     );
-    logExport(`خروجی گزارش تردد حراست (${toFaDigits(data.events.length)} رکورد)`);
-    notify('گزارش تردد آماده شد.', 'ok');
+    logExport(`خروجی صفحه گزارش تردد حراست (${toFaDigits(eventPage.events.length)} از ${toFaDigits(eventPage.total)} رکورد)`);
+    notify('گزارش تردد صفحه جاری آماده شد.', 'ok');
   };
+
+  const updateEventFilter = (key: keyof typeof eventFilters, value: string) => {
+    setEventFilters((current) => ({ ...current, [key]: value }));
+    setEventPageNumber(1);
+  };
+
 
   if (!serverMode) {
     return (
@@ -277,10 +348,17 @@ export function SecurityPage() {
               <Field label="پلاک کامیون" required><Input value={gate.plate} onChange={(event) => setGate({ ...gate, plate: event.target.value })} placeholder="۱۲ ب ۳۴۵ — ایران ۱۱" /></Field>
               <Field label="نوع تردد" required><Select value={gate.direction} onChange={(event) => setGate({ ...gate, direction: event.target.value as 'entry' | 'exit' })}><option value="entry">ورود</option><option value="exit">خروج</option></Select></Field>
               <Field label="خط / گیت"><Select value={gate.lineId} onChange={(event) => setGate({ ...gate, lineId: event.target.value })}><option value="">بدون تخصیص</option>{data.lines.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.division} — {item.name}</option>)}</Select></Field>
+              <Field label="شیفت"><Select value={gate.shiftId} onChange={(event) => setGate({ ...gate, shiftId: event.target.value })}><option value="">بدون تخصیص</option>{data.shifts.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.name} ({item.startTime} تا {item.endTime})</option>)}</Select></Field>
               <Field label="زمان تردد"><Input type="datetime-local" value={gate.occurredAt} onChange={(event) => setGate({ ...gate, occurredAt: event.target.value })} /></Field>
               <Field label="نام راننده"><Input value={gate.driverName} onChange={(event) => setGate({ ...gate, driverName: event.target.value })} maxLength={160} /></Field>
               <Field label="شرکت حمل"><Input value={gate.carrier} onChange={(event) => setGate({ ...gate, carrier: event.target.value })} maxLength={160} /></Field>
               <Field label="نوع بار"><Input value={gate.cargo} onChange={(event) => setGate({ ...gate, cargo: event.target.value })} maxLength={200} /></Field>
+              <Field label="مبدأ"><Input value={gate.source} onChange={(event) => setGate({ ...gate, source: event.target.value })} maxLength={120} placeholder="مبدأ حرکت" /></Field>
+              <Field label="مقصد"><Input value={gate.destination} onChange={(event) => setGate({ ...gate, destination: event.target.value })} maxLength={120} placeholder="مقصد بار" /></Field>
+              <Field label="مسیر"><Input value={gate.route} onChange={(event) => setGate({ ...gate, route: event.target.value })} maxLength={200} placeholder="مسیر یا خط سیر" /></Field>
+              <Field label="وضعیت ایکس‌ری"><Select value={gate.xrayStatus} onChange={(event) => setGate({ ...gate, xrayStatus: event.target.value as typeof gate.xrayStatus })}><option value="pending">بررسی نشده</option><option value="clear">سالم</option><option value="flagged">نیازمند بررسی</option><option value="not_required">بدون نیاز</option></Select></Field>
+              <Field label="تصاویر پیوست" hint="JPEG، PNG یا WebP؛ حداکثر ۸ مگابایت برای هر تصویر"><Input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => setGateFiles(Array.from(event.target.files || []))} /></Field>
+              {gateFiles.length ? <div className="field__hint span-2">{toFaDigits(gateFiles.length)} تصویر برای بارگذاری انتخاب شد.</div> : null}
               <Field label="توضیحات"><Input value={gate.notes} onChange={(event) => setGate({ ...gate, notes: event.target.value })} maxLength={1000} /></Field>
               <div className="span-2"><Button type="submit" variant="primary" icon="check">ثبت تردد</Button></div>
             </div>
@@ -295,6 +373,8 @@ export function SecurityPage() {
               <Field label="نوع تخلف" required><Input value={violation.type} onChange={(event) => setViolation({ ...violation, type: event.target.value })} maxLength={120} /></Field>
               <Field label="شدت"><Select value={violation.severity} onChange={(event) => setViolation({ ...violation, severity: event.target.value as SecuritySeverity })}><option value="low">کم</option><option value="medium">متوسط</option><option value="high">زیاد</option><option value="critical">بحرانی</option></Select></Field>
               <Field label="شرح تخلف" required className="span-2"><Textarea value={violation.details} onChange={(event) => setViolation({ ...violation, details: event.target.value })} rows={3} maxLength={2000} /></Field>
+              <Field label="تصاویر پیوست" hint="JPEG، PNG یا WebP؛ حداکثر ۸ مگابایت برای هر تصویر"><Input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => setViolationFiles(Array.from(event.target.files || []))} /></Field>
+              {violationFiles.length ? <div className="field__hint span-2">{toFaDigits(violationFiles.length)} تصویر برای بارگذاری انتخاب شد.</div> : null}
               <div className="span-2"><Button type="submit" variant="primary" icon="warning">ثبت تخلف</Button></div>
             </div>
           </form>
@@ -313,14 +393,29 @@ export function SecurityPage() {
               <div className="grow"><div className="section-title">{formatPlate(selectedVehicle.plate)} — {selectedVehicle.driverName}</div><div className="small muted">مالک: {selectedVehicle.ownerName} · {selectedVehicle.active ? 'فعال' : 'غیرفعال'}</div><div className="tiny muted mt-8">تردد: {toFaDigits(filteredCase.events.length)} · تخلف: {toFaDigits(filteredCase.violations.length)}</div></div>
             </div>
           ) : null}
-          {selectedVehicle ? <div className="security-case-records"><div><strong>آخرین ترددها</strong>{filteredCase.events.slice(0, 8).map((item) => <div className="security-case-row" key={item.id}><Badge tone={item.direction === 'entry' ? 'ok' : 'info'}>{item.direction === 'entry' ? 'ورود' : 'خروج'}</Badge><span>{item.plate}</span><span className="tiny muted">{formatDateTime(item.occurredAt)}</span></div>)}</div><div><strong>تخلفات</strong>{filteredCase.violations.slice(0, 8).map((item) => <div className="security-case-row" key={item.id}><Badge tone={SEVERITY_TONES[item.severity]}>{SEVERITY_LABELS[item.severity]}</Badge><span>{item.type}</span><span className="tiny muted">{formatDateTime(item.createdAt)}</span></div>)}</div></div> : null}
+          {selectedVehicle ? <div className="security-case-records"><div><strong>آخرین ترددها</strong>{filteredCase.events.slice(0, 8).map((item) => <div className="security-case-row" key={item.id}><Badge tone={item.direction === 'entry' ? 'ok' : 'info'}>{item.direction === 'entry' ? 'ورود' : 'خروج'}</Badge><span>{item.source || '—'} ← {item.destination || '—'}</span><span className="tiny muted">{formatDateTime(item.occurredAt)}</span><SecurityAttachmentGallery attachments={item.attachments} compact /></div>)}</div><div><strong>تخلفات</strong>{filteredCase.violations.slice(0, 8).map((item) => <div className="security-case-row" key={item.id}><Badge tone={SEVERITY_TONES[item.severity]}>{SEVERITY_LABELS[item.severity]}</Badge><span>{item.type}</span><span className="tiny muted">{formatDateTime(item.createdAt)}</span><SecurityAttachmentGallery attachments={item.attachments} compact /></div>)}</div></div> : null}
         </div>
       </section>
 
       <section className="grid-2 security-lists">
-        <section className="card">
-          <div className="card__head"><div><div className="card__title">تاریخچه ورود و خروج</div><div className="card__sub">{toFaDigits(data.events.length)} رویداد اخیر</div></div></div>
-          <div className="table-wrap"><table className="table"><thead><tr><th>پلاک</th><th>تردد</th><th>خط</th><th>زمان</th><th>ثبت‌کننده</th></tr></thead><tbody>{data.events.slice(0, 30).map((item) => <tr key={item.id}><td className="num">{item.plate}</td><td><Badge tone={item.direction === 'entry' ? 'ok' : 'info'}>{item.direction === 'entry' ? 'ورود' : 'خروج'}</Badge></td><td>{data.lines.find((lineItem) => lineItem.id === item.lineId)?.name || item.division || '—'}</td><td className="tiny nowrap">{formatDateTime(item.occurredAt)}</td><td className="small">{item.createdByName}</td></tr>)}</tbody></table>{data.events.length === 0 ? <div className="empty__text">هنوز ترددی ثبت نشده است.</div> : null}</div>
+        <section className="card security-event-report">
+          <div className="card__head"><div><div className="card__title">گزارش و تاریخچه ورود و خروج</div><div className="card__sub">جستجو و فیلتر سوابق؛ داده‌ها صفحه‌بندی‌شده از سرور دریافت می‌شوند.</div></div></div>
+          <div className="card__body">
+            <div className="form-grid security-event-filters">
+              <Field label="پلاک"><Input value={eventFilters.plate} onChange={(event) => updateEventFilter('plate', event.target.value)} placeholder="جستجوی پلاک" /></Field>
+              <Field label="از تاریخ"><Input type="date" value={eventFilters.from} onChange={(event) => updateEventFilter('from', event.target.value)} /></Field>
+              <Field label="تا تاریخ"><Input type="date" value={eventFilters.to} onChange={(event) => updateEventFilter('to', event.target.value)} /></Field>
+              <Field label="نوع تردد"><Select value={eventFilters.direction} onChange={(event) => updateEventFilter('direction', event.target.value)}><option value="">همه</option><option value="entry">ورود</option><option value="exit">خروج</option></Select></Field>
+              <Field label="خط / گیت"><Select value={eventFilters.lineId} onChange={(event) => updateEventFilter('lineId', event.target.value)}><option value="">همه خطوط</option>{data.lines.map((item) => <option key={item.id} value={item.id}>{item.division} — {item.name}</option>)}</Select></Field>
+              <Field label="شیفت"><Select value={eventFilters.shiftId} onChange={(event) => updateEventFilter('shiftId', event.target.value)}><option value="">همه شیفت‌ها</option>{data.shifts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>
+              <Field label="وضعیت ایکس‌ری"><Select value={eventFilters.xrayStatus} onChange={(event) => updateEventFilter('xrayStatus', event.target.value)}><option value="">همه وضعیت‌ها</option><option value="pending">بررسی نشده</option><option value="clear">سالم</option><option value="flagged">نیازمند بررسی</option><option value="not_required">بدون نیاز</option></Select></Field>
+              <Field label="مسیر"><Input value={eventFilters.route} onChange={(event) => updateEventFilter('route', event.target.value)} placeholder="جستجو در مسیر" /></Field>
+              <div className="security-filter-reset"><Button size="sm" variant="outline" onClick={() => { setEventFilters({ plate: '', direction: '', lineId: '', shiftId: '', xrayStatus: '', from: '', to: '', route: '' }); setEventPageNumber(1); }}>پاک‌کردن فیلترها</Button></div>
+            </div>
+            <div className="security-report-count">{eventPageLoading ? 'در حال دریافت گزارش…' : `${toFaDigits(eventPage.total)} رکورد · صفحه ${toFaDigits(eventPage.page)} از ${toFaDigits(Math.max(1, Math.ceil(eventPage.total / eventPage.pageSize)))}`}</div>
+            <div className="table-wrap"><table className="table"><thead><tr><th>پلاک / راننده</th><th>تردد</th><th>خط / شیفت</th><th>مبدأ و مسیر</th><th>ایکس‌ری</th><th>زمان</th><th>پیوست</th><th>ثبت‌کننده</th></tr></thead><tbody>{eventPage.events.map((item) => <tr key={item.id}><td className="num">{item.plate}<small className="security-report-sub">{item.driverName || '—'}</small></td><td><Badge tone={item.direction === 'entry' ? 'ok' : 'info'}>{item.direction === 'entry' ? 'ورود' : 'خروج'}</Badge></td><td>{data.lines.find((lineItem) => lineItem.id === item.lineId)?.name || item.division || '—'}<small className="security-report-sub">{data.shifts.find((shiftItem) => shiftItem.id === item.shiftId)?.name || '—'}</small></td><td>{item.source || '—'} ← {item.destination || '—'}<small className="security-report-sub">{item.route || 'مسیر ثبت نشده'}</small></td><td><Badge tone={item.xrayStatus === 'flagged' ? 'danger' : item.xrayStatus === 'pending' ? 'warn' : 'ok'}>{XRAY_LABELS[item.xrayStatus]}</Badge></td><td className="tiny nowrap">{formatDateTime(item.occurredAt)}</td><td><SecurityAttachmentGallery attachments={item.attachments} compact /></td><td className="small">{item.createdByName}</td></tr>)}</tbody></table>{eventPage.events.length === 0 ? <div className="empty__text">با فیلترهای انتخاب‌شده رویدادی پیدا نشد.</div> : null}</div>
+            <div className="security-report-pagination"><Button size="sm" variant="outline" disabled={eventPageLoading || eventPage.page <= 1} onClick={() => setEventPageNumber((page) => Math.max(1, page - 1))}>قبلی</Button><span className="small muted">نمایش {toFaDigits(eventPage.events.length)} از {toFaDigits(eventPage.total)} رکورد</span><Button size="sm" variant="outline" disabled={eventPageLoading || eventPage.page >= Math.ceil(eventPage.total / eventPage.pageSize)} onClick={() => setEventPageNumber((page) => page + 1)}>بعدی</Button></div>
+          </div>
         </section>
         <section className="card">
           <div className="card__head"><div><div className="card__title">پیگیری تخلفات</div><div className="card__sub">ثبت وضعیت و مشاهده سوابق تخلف</div></div><Badge tone={openViolations.length ? 'danger' : 'ok'}>{toFaDigits(openViolations.length)} باز</Badge></div>
@@ -328,7 +423,7 @@ export function SecurityPage() {
             {data.violations.slice(0, 30).map((item) => (
               <div className="security-alert" key={item.id}>
                 <Badge tone={SEVERITY_TONES[item.severity]}>{SEVERITY_LABELS[item.severity]}</Badge>
-                <div className="grow"><strong>{item.type} — {item.plate}</strong><div className="small muted">{item.details}</div><div className="tiny faint">{formatDateTime(item.createdAt)} · {item.reportedByName}</div></div>
+                <div className="grow"><strong>{item.type} — {item.plate}</strong><div className="small muted">{item.details}</div><div className="tiny faint">{formatDateTime(item.createdAt)} · {item.reportedByName}</div><SecurityAttachmentGallery attachments={item.attachments} compact /></div>
                 <Badge tone={item.status === 'open' ? 'warn' : 'neutral'}>{item.status === 'open' ? 'باز' : 'بسته'}</Badge>
                 {can('security.violations.manage') ? <Button size="sm" variant="ghost" onClick={() => void setViolationStatus(item.id, item.status === 'open' ? 'closed' : 'open')}>{item.status === 'open' ? 'بستن تخلف' : 'بازگشایی'}</Button> : null}
               </div>

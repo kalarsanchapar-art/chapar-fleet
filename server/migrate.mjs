@@ -31,6 +31,12 @@ const COLUMNS = [
   ['inspections', 'deleted_at', 'DATETIME NULL'],
   ['inspections', 'deleted_by_id', 'VARCHAR(64) NULL'],
   ['inspections', 'deleted_by_name', 'VARCHAR(160) NULL'],
+  // اطلاعات افزایشی حراست؛ رکوردهای قدیمی با مقادیر پیش‌فرض و بدون حذف داده حفظ می‌شوند.
+  ['security_gate_events', 'shift_id', 'VARCHAR(64) NULL'],
+  ['security_gate_events', 'source', "VARCHAR(120) NOT NULL DEFAULT ''"],
+  ['security_gate_events', 'destination', "VARCHAR(120) NOT NULL DEFAULT ''"],
+  ['security_gate_events', 'route', "VARCHAR(200) NOT NULL DEFAULT ''"],
+  ['security_gate_events', 'xray_status', "VARCHAR(16) NOT NULL DEFAULT 'pending'"],
 ];
 
 function nowSql() {
