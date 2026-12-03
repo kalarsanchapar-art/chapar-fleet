@@ -10,6 +10,12 @@ export const ALL_PERMISSIONS: Permission[] = [
   'schedule.view',
   'reports.view',
   'reports.export',
+  'mail.view',
+  'security.view',
+  'security.events.manage',
+  'security.lines.manage',
+  'security.violations.manage',
+  'admin.backup',
   'admin.users',
   'admin.roles',
   'admin.logs',
@@ -26,10 +32,16 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'schedule.view': 'برنامه بازرسی‌ها',
   'reports.view': 'مشاهده گزارش‌ها',
   'reports.export': 'خروجی اکسل و PDF',
+  'mail.view': 'دسترسی به ایمیل سازمانی',
   'admin.users': 'مدیریت کاربران',
   'admin.roles': 'مدیریت نقش‌ها و دسترسی‌ها',
   'admin.logs': 'مشاهده گزارش فعالیت‌ها',
   'admin.settings': 'تنظیمات و شخصی‌سازی سامانه',
+  'security.view': 'مشاهده ماژول حراست',
+  'security.events.manage': 'ثبت ورود و خروج کامیون',
+  'security.lines.manage': 'مدیریت خطوط و شیفت‌های حراست',
+  'security.violations.manage': 'ثبت و پیگیری تخلفات',
+  'admin.backup': 'پشتیبان‌گیری از داده‌ها و تصاویر',
 };
 
 export const PERMISSION_GROUPS: { title: string; permissions: Permission[] }[] = [
@@ -50,8 +62,16 @@ export const PERMISSION_GROUPS: { title: string; permissions: Permission[] }[] =
     permissions: ['reports.view', 'reports.export'],
   },
   {
+    title: 'ارتباطات',
+    permissions: ['mail.view'],
+  },
+  {
+    title: 'حراست',
+    permissions: ['security.view', 'security.events.manage', 'security.lines.manage', 'security.violations.manage'],
+  },
+  {
     title: 'مدیریت سامانه',
-    permissions: ['admin.users', 'admin.roles', 'admin.logs', 'admin.settings'],
+    permissions: ['admin.users', 'admin.roles', 'admin.logs', 'admin.settings', 'admin.backup'],
   },
 ];
 
@@ -85,6 +105,12 @@ export const ROLES: {
     description: 'دسترسی فقط خواندنی به داشبورد، خودروها و گزارش‌ها',
     tone: 'neutral',
   },
+  {
+    id: 'guard',
+    label: 'کاربر حراست',
+    description: 'ثبت تردد کامیون‌ها، مشاهده پرونده پلاک و پیگیری تخلفات',
+    tone: 'warn',
+  },
 ];
 
 export const ROLE_LABELS: Record<RoleId, string> = {
@@ -92,6 +118,7 @@ export const ROLE_LABELS: Record<RoleId, string> = {
   manager: 'مدیر ناوگان',
   inspector: 'بازرس خودرو',
   viewer: 'ناظر',
+  guard: 'کاربر حراست',
 };
 
 export const DEFAULT_ROLE_PERMISSIONS: RolePermissions = {
@@ -106,6 +133,11 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissions = {
     'schedule.view',
     'reports.view',
     'reports.export',
+    'mail.view',
+    'security.view',
+    'security.events.manage',
+    'security.lines.manage',
+    'security.violations.manage',
     'admin.logs',
   ],
   inspector: [
@@ -115,6 +147,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissions = {
     'inspections.create',
     'plate.view',
     'schedule.view',
+    'mail.view',
   ],
   viewer: [
     'dashboard.view',
@@ -123,7 +156,9 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissions = {
     'plate.view',
     'schedule.view',
     'reports.view',
+    'mail.view',
   ],
+  guard: ['security.view', 'security.events.manage', 'security.violations.manage'],
 };
 
 /** The admin role always keeps full access so the system can never be locked out. */

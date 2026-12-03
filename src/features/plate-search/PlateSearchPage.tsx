@@ -5,6 +5,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Badge, EquipmentStatusBadge, ResultBadge, TypeBadge, VehicleStatusBadge } from '../../components/ui/Badge';
 import { PlateBadge } from '../../components/ui/PlateBadge';
+import { ProtectedVehiclePhoto } from '../../components/ui/ProtectedVehiclePhoto';
 import { Icon } from '../../components/ui/Icon';
 import { DataTable, type Column } from '../../components/ui/DataTable';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -197,6 +198,7 @@ export function PlateSearchPage() {
           <section className="card" style={{ marginBottom: 16 }}>
             <div className="card__body">
               <div className="vehicle-head">
+                <ProtectedVehiclePhoto vehicleId={selected.id} />
                 <PlateBadge plate={selected.plate} size="lg" />
                 <div className="grow">
                   <div className="vehicle-head__title">{selected.driverName}</div>

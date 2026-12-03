@@ -18,6 +18,14 @@ import { UsersPage } from './features/admin/UsersPage';
 import { RolesPage } from './features/admin/RolesPage';
 import { ActivityLogsPage } from './features/admin/ActivityLogsPage';
 import { SettingsPage } from './features/admin/SettingsPage';
+import { SecurityPage } from './features/security/SecurityPage';
+import { BackupsPage } from './features/admin/BackupsPage';
+import { useApp } from './state/AppStore';
+
+function HomeRoute() {
+  const { can } = useApp();
+  return can('dashboard.view') ? <DashboardPage /> : <Navigate to="/security" replace />;
+}
 
 export default function App() {
   return (
@@ -33,14 +41,7 @@ export default function App() {
               </RequireAuth>
             }
           >
-            <Route
-              index
-              element={
-                <RequirePermission permission="dashboard.view">
-                  <DashboardPage />
-                </RequirePermission>
-              }
-            />
+            <Route index element={<HomeRoute />} />
             <Route
               path="vehicles"
               element={
@@ -97,7 +98,30 @@ export default function App() {
                 </RequirePermission>
               }
             />
-            <Route path="mail" element={<MailPage />} />
+            <Route
+              path="mail"
+              element={
+                <RequirePermission permission="mail.view">
+                  <MailPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="security"
+              element={
+                <RequirePermission permission="security.view">
+                  <SecurityPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="admin/backups"
+              element={
+                <RequirePermission permission="admin.backup">
+                  <BackupsPage />
+                </RequirePermission>
+              }
+            />
             <Route
               path="admin/users"
               element={

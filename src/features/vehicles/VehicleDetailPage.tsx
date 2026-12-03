@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useApp } from '../../state/AppStore';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Badge, EquipmentStatusBadge, ResultBadge, TypeBadge, VehicleStatusBadge } from '../../components/ui/Badge';
 import { PlateBadge } from '../../components/ui/PlateBadge';
+import { ProtectedVehiclePhoto } from '../../components/ui/ProtectedVehiclePhoto';
 import { StatCard } from '../../components/ui/StatCard';
 import { DataTable, type Column } from '../../components/ui/DataTable';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -20,15 +21,19 @@ import {
   vehicleSummary,
 } from '../../lib/schedule';
 import { formatPlate } from '../../lib/plates';
+import { api } from '../../lib/api';
 import { toFaDigits } from '../../lib/digits';
 import { exportToExcel, printReport } from '../../lib/export';
 import type { Inspection } from '../../types';
 
 export function VehicleDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { vehicles, inspections, today, can, logExport } = useApp();
+  const { vehicles, inspections, today, can, logExport, serverMode, notify } = useApp();
   const [detail, setDetail] = useState<Inspection | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  const [photoRevision, setPhotoRevision] = useState(0);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const photoInput = useRef<HTMLInputElement>(null);
 
   const vehicle = vehicles.find((item) => item.id === id);
 
@@ -52,6 +57,23 @@ export function VehicleDetailPage() {
   const summary = vehicleSummary(vehicle.id, inspections, today);
   const history = inspectionsOfVehicle(inspections, vehicle.id);
   const lastInspection = summary.lastInspection;
+
+  const uploadPhoto = async (file: File) => {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) {
+      notify('تصویر باید JPEG، PNG یا WebP و حداکثر ۸ مگابایت باشد.', 'warn');
+      return;
+    }
+    setPhotoUploading(true);
+    try {
+      await api.uploadVehiclePhoto(vehicle.id, file);
+      setPhotoRevision((value) => value + 1);
+      notify('تصویر خودرو روی دیسک پایدار ذخیره شد.', 'ok');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'بارگذاری تصویر انجام نشد.', 'danger');
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
 
   const handleExcel = () => {
     exportToExcel(
@@ -190,6 +212,24 @@ export function VehicleDetailPage() {
                 </Button>
               </>
             ) : null}
+            {can('vehicles.manage') && serverMode ? (
+              <>
+                <Button size="sm" variant="outline" icon="camera" onClick={() => photoInput.current?.click()} disabled={photoUploading}>
+                  {photoUploading ? 'در حال بارگذاری…' : 'بارگذاری تصویر'}
+                </Button>
+                <input
+                  ref={photoInput}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void uploadPhoto(file);
+                    event.target.value = '';
+                  }}
+                />
+              </>
+            ) : null}
             {can('vehicles.manage') ? (
               <Button size="sm" icon="edit" onClick={() => setEditOpen(true)}>
                 ویرایش
@@ -207,6 +247,7 @@ export function VehicleDetailPage() {
       <section className="card" style={{ marginBottom: 16 }}>
         <div className="card__body">
           <div className="vehicle-head">
+            <ProtectedVehiclePhoto vehicleId={vehicle.id} refreshKey={photoRevision} />
             <PlateBadge plate={vehicle.plate} size="lg" />
             <div className="grow">
               <div className="vehicle-head__title">{vehicle.driverName}</div>

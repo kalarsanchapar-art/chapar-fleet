@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../../state/AppStore';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -21,7 +21,22 @@ import {
 } from '../../lib/dates';
 import { EQUIPMENT_LABELS, SHIFTS, vehicleSummary, type VehicleSummary } from '../../lib/schedule';
 import { toFaDigits } from '../../lib/digits';
-import type { ActivityAction, Vehicle } from '../../types';
+import { api } from '../../lib/api';
+import type { ActivityAction, SecuritySeverity, SecurityViolation, Vehicle } from '../../types';
+
+const SECURITY_SEVERITY_LABELS: Record<SecuritySeverity, string> = {
+  low: 'کم',
+  medium: 'متوسط',
+  high: 'زیاد',
+  critical: 'بحرانی',
+};
+
+const SECURITY_SEVERITY_TONES: Record<SecuritySeverity, 'ok' | 'warn' | 'danger' | 'neutral'> = {
+  low: 'ok',
+  medium: 'warn',
+  high: 'danger',
+  critical: 'danger',
+};
 
 const ACTION_ICONS: Record<ActivityAction, IconName> = {
   'inspection.create': 'clipboard',
@@ -35,6 +50,16 @@ const ACTION_ICONS: Record<ActivityAction, IconName> = {
   'auth.logout': 'logout',
   'report.export': 'download',
   'settings.update': 'settings',
+  'mail.connect': 'mail',
+  'mail.disconnect': 'mail',
+  'auth.failed': 'warning',
+  'security.event': 'truck',
+  'security.violation': 'warning',
+  'security.violation.status': 'warning',
+  'security.line': 'settings',
+  'security.shift': 'clock',
+  'vehicle.photo': 'camera',
+  'backup.create': 'download',
 };
 
 interface Row {
@@ -43,7 +68,26 @@ interface Row {
 }
 
 export function DashboardPage() {
-  const { vehicles, inspections, logs, today, can } = useApp();
+  const { vehicles, inspections, logs, today, can, serverMode } = useApp();
+  const [securityAlerts, setSecurityAlerts] = useState<SecurityViolation[]>([]);
+
+  useEffect(() => {
+    if (!serverMode || !can('security.view')) {
+      setSecurityAlerts([]);
+      return undefined;
+    }
+    let active = true;
+    api.securityAlerts()
+      .then((response) => {
+        if (active) setSecurityAlerts(response.violations);
+      })
+      .catch(() => {
+        if (active) setSecurityAlerts([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [can, serverMode]);
 
   const rows = useMemo<Row[]>(
     () =>
@@ -211,6 +255,32 @@ export function DashboardPage() {
           to={can('vehicles.view') ? '/vehicles' : undefined}
         />
       </section>
+
+      {serverMode && can('security.view') ? (
+        <section className="card" style={{ marginBottom: 16 }}>
+          <div className="card__head">
+            <div>
+              <div className="card__title">هشدارهای حراست</div>
+              <div className="card__sub">تخلف‌های باز نیازمند پیگیری</div>
+            </div>
+            <div className="flex gap-8">
+              <Badge tone={securityAlerts.length ? 'danger' : 'ok'}>{toFaDigits(securityAlerts.length)} باز</Badge>
+              <Link to="/security" className="btn btn--ghost btn--sm">مشاهده حراست</Link>
+            </div>
+          </div>
+          <div className="card__body security-alert-list">
+            {securityAlerts.length === 0 ? (
+              <EmptyState icon="check" title="تخلف بازی برای پیگیری نیست" text="در حال حاضر هشدار باز حراستی ثبت نشده است." />
+            ) : securityAlerts.map((item) => (
+              <div className="security-alert" key={item.id}>
+                <Badge tone={SECURITY_SEVERITY_TONES[item.severity]}>{SECURITY_SEVERITY_LABELS[item.severity]}</Badge>
+                <div className="grow"><strong>{item.type} — {item.plate}</strong><div className="small muted">{item.details}</div><div className="tiny faint">{formatDateTime(item.createdAt)} · {item.reportedByName}</div></div>
+                <Badge tone="danger">باز</Badge>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section className="grid-dash" style={{ marginBottom: 16 }}>
         <div className="card">

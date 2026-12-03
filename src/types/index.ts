@@ -2,7 +2,7 @@
    CHAPAR Fleet — Domain types
    ───────────────────────────────────────────────────────────── */
 
-export type RoleId = 'admin' | 'manager' | 'inspector' | 'viewer';
+export type RoleId = 'admin' | 'manager' | 'inspector' | 'viewer' | 'guard';
 
 export type Permission =
   | 'dashboard.view'
@@ -14,10 +14,16 @@ export type Permission =
   | 'schedule.view'
   | 'reports.view'
   | 'reports.export'
+  | 'mail.view'
   | 'admin.users'
   | 'admin.roles'
   | 'admin.logs'
-  | 'admin.settings';
+  | 'admin.settings'
+  | 'admin.backup'
+  | 'security.view'
+  | 'security.events.manage'
+  | 'security.lines.manage'
+  | 'security.violations.manage';
 
 export type RolePermissions = Record<RoleId, Permission[]>;
 
@@ -116,7 +122,14 @@ export type ActivityAction =
   | 'report.export'
   | 'settings.update'
   | 'mail.connect'
-  | 'mail.disconnect';
+  | 'mail.disconnect'
+  | 'security.event'
+  | 'security.violation'
+  | 'security.violation.status'
+  | 'security.line'
+  | 'security.shift'
+  | 'vehicle.photo'
+  | 'backup.create';
 
 export interface ActivityLog {
   id: string;
@@ -133,7 +146,9 @@ export interface ActivityLog {
     | 'session'
     | 'report'
     | 'settings'
-    | 'mail';
+    | 'mail'
+    | 'security'
+    | 'backup';
   entityId: string;
 }
 
@@ -216,4 +231,99 @@ export interface MailInbox {
   unreadCount: number;
   messages: MailMessage[];
   message?: string;
+}
+
+
+
+export type SecurityDirection = 'entry' | 'exit';
+export type SecuritySeverity = 'low' | 'medium' | 'high' | 'critical';
+
+export interface SecurityLine {
+  id: string;
+  name: string;
+  division: string;
+  active: boolean;
+}
+
+export interface SecurityShift {
+  id: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+  active: boolean;
+}
+
+export interface SecurityGateEvent {
+  id: string;
+  plate: string;
+  vehicleId: string;
+  direction: SecurityDirection;
+  lineId: string;
+  division: string;
+  driverName: string;
+  carrier: string;
+  cargo: string;
+  occurredAt: string;
+  notes: string;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface SecurityViolation {
+  id: string;
+  plate: string;
+  vehicleId: string;
+  type: string;
+  severity: SecuritySeverity;
+  status: 'open' | 'closed';
+  details: string;
+  reportedByName: string;
+  createdAt: string;
+}
+
+export interface SecurityNotification {
+  id: string;
+  title: string;
+  body: string;
+  entityType: string;
+  entityId: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface SecurityHistoryItem {
+  id: string;
+  at: string;
+  userName: string;
+  action: string;
+  description: string;
+  entityId: string;
+}
+
+export interface SecurityBootstrap {
+  lines: SecurityLine[];
+  shifts: SecurityShift[];
+  events: SecurityGateEvent[];
+  violations: SecurityViolation[];
+  notifications: SecurityNotification[];
+  history: SecurityHistoryItem[];
+}
+
+export interface SecurityVehicle {
+  id: string;
+  plate: Plate;
+  driverName: string;
+  ownerName: string;
+  cameraAsset: string;
+  gpsAsset: string;
+  active: boolean;
+  photoCount: number;
+}
+
+export interface BackupInfo {
+  id: string;
+  createdAt: string;
+  fileCount?: number;
+  sizeBytes?: number;
+  photos?: { metadataRows: number; copiedFiles: number; missing: string[] };
 }

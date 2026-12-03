@@ -29,6 +29,13 @@ const ACTION_LABELS: Record<ActivityAction, string> = {
   'settings.update': 'تغییر تنظیمات',
   'mail.connect': 'اتصال ایمیل سازمانی',
   'mail.disconnect': 'قطع اتصال ایمیل',
+  'security.event': 'ثبت تردد حراست',
+  'security.violation': 'ثبت تخلف حراست',
+  'security.violation.status': 'تغییر وضعیت تخلف',
+  'security.line': 'تغییر خط حراست',
+  'security.shift': 'تغییر شیفت حراست',
+  'vehicle.photo': 'بارگذاری تصویر خودرو',
+  'backup.create': 'ساخت نسخه پشتیبان',
 };
 
 const ACTION_TONES: Record<ActivityAction, 'ok' | 'info' | 'warn' | 'danger' | 'neutral'> = {
@@ -46,6 +53,13 @@ const ACTION_TONES: Record<ActivityAction, 'ok' | 'info' | 'warn' | 'danger' | '
   'settings.update': 'warn',
   'mail.connect': 'info',
   'mail.disconnect': 'warn',
+  'security.event': 'info',
+  'security.violation': 'danger',
+  'security.violation.status': 'warn',
+  'security.line': 'warn',
+  'security.shift': 'warn',
+  'vehicle.photo': 'info',
+  'backup.create': 'neutral',
 };
 
 export function ActivityLogsPage() {

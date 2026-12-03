@@ -683,3 +683,198 @@
   border: 0;
   border-radius: 6px;
 }
+
+
+
+/* ── حراست، پرونده پلاک و تصاویر محافظت‌شده ─────────────────── */
+
+.vehicle-photo {
+  width: 82px;
+  height: 82px;
+  flex: 0 0 82px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg-deep);
+  color: var(--ink-400);
+}
+
+.vehicle-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.security-stats,
+.security-forms,
+.security-lists {
+  margin-bottom: 16px;
+}
+
+.security-search-results {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.security-search-result {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  color: var(--ink-800);
+  text-align: start;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.security-search-result:hover {
+  border-color: var(--blue-300);
+  background: var(--blue-50);
+}
+
+.security-search-result small,
+.security-config-row small {
+  display: block;
+  margin-top: 3px;
+  color: var(--ink-500);
+  font-size: 11px;
+}
+
+.security-case-detail {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.security-case-photo {
+  width: 96px;
+  height: 96px;
+  flex-basis: 96px;
+}
+
+.security-case-records {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 16px;
+}
+
+.security-case-row,
+.security-alert,
+.security-config-row,
+.security-history-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.security-case-row:last-child,
+.security-alert:last-child,
+.security-config-row:last-child,
+.security-history-row:last-child {
+  border-bottom: 0;
+}
+
+.security-case-row {
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.security-alert-list {
+  display: grid;
+  align-content: start;
+  max-height: 430px;
+  overflow: auto;
+}
+
+.security-alert {
+  align-items: flex-start;
+}
+
+.security-alert strong,
+.security-history-row strong {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 12px;
+}
+
+.security-alert--unread {
+  padding-inline: 9px;
+  border-radius: var(--radius-sm);
+  background: var(--blue-50);
+}
+
+.security-config-list {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.security-config-row {
+  justify-content: space-between;
+}
+
+.backup-warning {
+  margin-bottom: 16px;
+}
+
+.backup-list {
+  display: grid;
+  gap: 8px;
+}
+
+.backup-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.backup-row__icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--navy-700);
+  background: var(--blue-50);
+}
+
+.backup-row__title {
+  font-size: 12px;
+  font-weight: 700;
+  direction: ltr;
+  text-align: right;
+}
+
+@media (max-width: 720px) {
+  .security-case-records {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .security-case-detail {
+    align-items: flex-start;
+  }
+
+  .backup-row {
+    flex-wrap: wrap;
+  }
+
+  .backup-row > .grow {
+    min-width: calc(100% - 60px);
+  }
+}

@@ -24,6 +24,7 @@ ENV NODE_ENV=production \
     DB_PORT=3306 \
     DB_NAME=chapar \
     DB_AUTO_SCHEMA=1 \
+    UPLOAD_DIR=/app/uploads \
     TRUST_PROXY=1
 
 WORKDIR /app
@@ -33,6 +34,7 @@ RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
 
 COPY server ./server
 COPY --from=build /app/dist ./dist
+RUN mkdir -p /app/uploads && chown -R node:node /app/uploads
 
 USER node
 

@@ -1,4 +1,13 @@
-import type { Database, MailInbox, MailMessageDetail, MailStatus } from '../types';
+import type {
+  BackupInfo,
+  Database,
+  MailInbox,
+  MailMessageDetail,
+  MailStatus,
+  SecurityBootstrap,
+  SecurityVehicle,
+  SecurityViolation,
+} from '../types';
 
 /* ─────────────────────────────────────────────────────────────
    لایه ارتباط با سرور (API)
@@ -118,6 +127,34 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return payload as T;
 }
 
+async function authorizedBlob(path: string): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}${path}`, {
+      headers: { Accept: '*/*', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
+  } catch {
+    throw new ApiError('ارتباط با سرور برقرار نشد.', 0);
+  }
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as { message?: string } | null;
+    throw new ApiError(payload?.message || 'دریافت فایل انجام نشد.', response.status);
+  }
+  return response.blob();
+}
+
+async function downloadFile(path: string, fileName: string): Promise<void> {
+  const blob = await authorizedBlob(path);
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export interface ServerProbe {
   /** آیا سرور Node به درخواست پاسخ داد */
   reachable: boolean;
@@ -190,6 +227,62 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ description }),
     });
+  },
+  securityBootstrap(): Promise<{ data: SecurityBootstrap }> {
+    return request<{ data: SecurityBootstrap }>('/security/bootstrap');
+  },
+  securityAlerts(): Promise<{ violations: SecurityViolation[] }> {
+    return request<{ violations: SecurityViolation[] }>('/security/alerts');
+  },
+  securityPost(path: string, body: unknown): Promise<{ data: SecurityBootstrap }> {
+    return request<{ data: SecurityBootstrap }>(path, { method: 'POST', body: JSON.stringify(body) });
+  },
+  securityPatch(path: string, body: unknown): Promise<{ data: SecurityBootstrap }> {
+    return request<{ data: SecurityBootstrap }>(path, { method: 'PATCH', body: JSON.stringify(body) });
+  },
+  searchSecurityVehicles(queryText: string): Promise<{ vehicles: SecurityVehicle[] }> {
+    return request<{ vehicles: SecurityVehicle[] }>(`/security/vehicle-search?q=${encodeURIComponent(queryText)}`);
+  },
+  markSecurityNotificationRead(id: string): Promise<{ data: SecurityBootstrap }> {
+    return request<{ data: SecurityBootstrap }>(`/security/notifications/${encodeURIComponent(id)}/read`, {
+      method: 'PATCH',
+      body: JSON.stringify({}),
+    });
+  },
+  uploadVehiclePhoto(id: string, file: File): Promise<DataResponse> {
+    return fetch(`${BASE}/vehicles/${encodeURIComponent(id)}/photos`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': file.type,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: file,
+    }).then(async (response) => {
+      const payload = (await response.json().catch(() => null)) as { message?: string } | DataResponse | null;
+      if (!response.ok) {
+        throw new ApiError(
+          payload && 'message' in payload ? String(payload.message || 'بارگذاری تصویر انجام نشد.') : 'بارگذاری تصویر انجام نشد.',
+          response.status,
+        );
+      }
+      return payload as DataResponse;
+    });
+  },
+  vehiclePhoto(id: string): Promise<Blob> {
+    return authorizedBlob(`/vehicles/${encodeURIComponent(id)}/photo`);
+  },
+  securityVehiclePhoto(id: string): Promise<Blob> {
+    return authorizedBlob(`/vehicles/${encodeURIComponent(id)}/photo`);
+  },
+  listBackups(): Promise<{ backups: BackupInfo[] }> {
+    return request<{ backups: BackupInfo[] }>('/admin/backups');
+  },
+  createBackup(): Promise<{ backup: BackupInfo }> {
+    return request<{ backup: BackupInfo }>('/admin/backups', { method: 'POST', body: JSON.stringify({}) });
+  },
+  downloadBackup(id: string): Promise<void> {
+    return downloadFile(`/admin/backups/${encodeURIComponent(id)}/download`, `${id}.tar.gz`);
   },
 
   /* ── صندوق ایمیل سازمانی (اوت‌لوک) ──────────────────────── */

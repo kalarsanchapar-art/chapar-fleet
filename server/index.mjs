@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'node:crypto';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +17,8 @@ import * as repo from './repository.mjs';
 import * as mail from './mail.mjs';
 import { databaseHint, ensureSchema } from './migrate.mjs';
 import { ROLE_IDS } from './permissions.mjs';
+import * as securityRepo from './security-repository.mjs';
+import { UPLOAD_DIR, backupArchive, backupExists, createBackup, listBackups } from './backups.mjs';
 import {
   assertSecureConfig,
   createLoginGuard,
@@ -85,8 +88,10 @@ const route = (handler) => async (req, res, next) => {
   }
 };
 
-const replyWithData = async (res, extra = {}) => {
-  const data = await repo.getBootstrap();
+const replyWithData = async (res, extra = {}, actor = null) => {
+  const permissions = actor ? await repo.permissionsForRole(actor.roleId) : [];
+  const restricted = actor && !permissions.includes('vehicles.view');
+  const data = restricted ? await repo.getGuardBootstrap(actor.id) : await repo.getBootstrap();
   res.json({ data, ...extra });
 };
 
@@ -149,6 +154,21 @@ function requirePermission(permission) {
     try {
       const permissions = await repo.permissionsForRole(req.actor.roleId);
       if (!permissions.includes(permission)) {
+        fail(res, 'شما مجوز انجام این عملیات را ندارید.', 403);
+        return;
+      }
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+function requireAnyPermission(...required) {
+  return async (req, res, next) => {
+    try {
+      const permissions = await repo.permissionsForRole(req.actor.roleId);
+      if (!required.some((permission) => permissions.includes(permission))) {
         fail(res, 'شما مجوز انجام این عملیات را ندارید.', 403);
         return;
       }
@@ -264,7 +284,10 @@ app.post(
       roleId: found.row.role_id,
       fullName: found.row.full_name,
     });
-    await replyWithData(res, { token, user: { id: found.row.id } });
+    await replyWithData(res, { token, user: { id: found.row.id } }, {
+      id: found.row.id,
+      roleId: found.row.role_id,
+    });
   }),
 );
 
@@ -273,8 +296,8 @@ app.post(
 app.get(
   '/api/data',
   authenticate,
-  route(async (_req, res) => {
-    await replyWithData(res);
+  route(async (req, res) => {
+    await replyWithData(res, {}, req.actor);
   }),
 );
 
@@ -336,6 +359,75 @@ app.post(
   route(async (req, res) => {
     await repo.restoreVehicle(req.params.id, req.actor);
     await replyWithData(res);
+  }),
+);
+
+/* تصاویر خودرو فقط روی mount تأییدشده ذخیره می‌شوند؛ خود تصویر داخل MySQL قرار نمی‌گیرد. */
+const IMAGE_TYPES = {
+  'image/jpeg': { extension: '.jpg', signature: (buffer) => buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff },
+  'image/png': { extension: '.png', signature: (buffer) => buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) },
+  'image/webp': { extension: '.webp', signature: (buffer) => buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP' },
+};
+
+app.post(
+  '/api/vehicles/:id/photos',
+  authenticate,
+  requirePermission('vehicles.manage'),
+  express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '8mb' }),
+  route(async (req, res) => {
+    const mimeType = String(req.headers['content-type'] || '').split(';')[0].toLowerCase();
+    const image = IMAGE_TYPES[mimeType];
+    const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (!image || buffer.length < 12 || !image.signature(buffer)) {
+      fail(res, 'فایل باید تصویر معتبر JPEG، PNG یا WebP باشد.');
+      return;
+    }
+    await fs.promises.mkdir(UPLOAD_DIR, { recursive: true, mode: 0o750 });
+    const fileName = `vehicle-${crypto.randomUUID()}${image.extension}`;
+    const filePath = path.join(UPLOAD_DIR, fileName);
+    await fs.promises.writeFile(filePath, buffer, { flag: 'wx', mode: 0o640 });
+    try {
+      await securityRepo.createVehiclePhoto({
+        id: crypto.randomUUID(),
+        vehicleId: req.params.id,
+        fileName,
+        mimeType,
+        sizeBytes: buffer.length,
+      }, req.actor);
+    } catch (error) {
+      await fs.promises.unlink(filePath).catch(() => undefined);
+      throw error;
+    }
+    await replyWithData(res);
+  }),
+);
+
+app.get(
+  '/api/vehicles/:id/photo',
+  authenticate,
+  requireAnyPermission('vehicles.view', 'security.view'),
+  route(async (req, res) => {
+    const photo = await securityRepo.latestVehiclePhoto(req.params.id);
+    if (!photo) {
+      fail(res, 'تصویری برای این خودرو ثبت نشده است.', 404);
+      return;
+    }
+    const filePath = path.join(UPLOAD_DIR, path.basename(photo.fileName));
+    try {
+      await fs.promises.access(filePath, fs.constants.R_OK);
+    } catch {
+      fail(res, 'فایل تصویر روی دیسک در دسترس نیست.', 404);
+      return;
+    }
+    res.setHeader('Content-Type', photo.mimeType);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const stream = fs.createReadStream(filePath);
+    stream.on('error', () => {
+      if (!res.headersSent) fail(res, 'خواندن تصویر خودرو انجام نشد.', 500);
+      else res.destroy();
+    });
+    stream.pipe(res);
   }),
 );
 
@@ -446,6 +538,194 @@ app.post(
   }),
 );
 
+/* ── ماژول مستقل حراست ─────────────────────────────────────── */
+
+app.get(
+  '/api/security/bootstrap',
+  authenticate,
+  requirePermission('security.view'),
+  route(async (req, res) => {
+    res.json({ data: await securityRepo.getSecurityBootstrap(req.actor.id) });
+  }),
+);
+
+app.get(
+  '/api/security/alerts',
+  authenticate,
+  requirePermission('security.view'),
+  route(async (_req, res) => {
+    res.json({ violations: await securityRepo.getOpenSecurityViolations(5) });
+  }),
+);
+
+app.get(
+  '/api/security/vehicle-search',
+  authenticate,
+  requirePermission('security.view'),
+  route(async (req, res) => {
+    res.json({ vehicles: await securityRepo.searchSecurityVehicles(sanitizeText(req.query?.q, 100)) });
+  }),
+);
+
+app.post(
+  '/api/security/events',
+  authenticate,
+  requirePermission('security.events.manage'),
+  route(async (req, res) => {
+    const plate = sanitizeText(req.body?.plate, 32);
+    const direction = String(req.body?.direction || '');
+    const occurredAt = req.body?.occurredAt ? new Date(req.body.occurredAt) : new Date();
+    if (!plate) throw new Error('پلاک کامیون الزامی است.');
+    if (!['entry', 'exit'].includes(direction)) throw new Error('نوع ورود یا خروج معتبر نیست.');
+    if (Number.isNaN(occurredAt.getTime()) || occurredAt.getTime() > Date.now() + 5 * 60 * 1000) {
+      throw new Error('زمان ثبت تردد معتبر نیست.');
+    }
+    await securityRepo.createGateEvent({
+      id: crypto.randomUUID(),
+      plate,
+      direction,
+      lineId: sanitizeText(req.body?.lineId, 64),
+      driverName: sanitizeText(req.body?.driverName, 160),
+      carrier: sanitizeText(req.body?.carrier, 160),
+      cargo: sanitizeText(req.body?.cargo, 200),
+      occurredAt: occurredAt.toISOString(),
+      notes: sanitizeText(req.body?.notes, 1000),
+    }, req.actor);
+    res.json({ data: await securityRepo.getSecurityBootstrap(req.actor.id) });
+  }),
+);
+
+app.post(
+  '/api/security/violations',
+  authenticate,
+  requirePermission('security.violations.manage'),
+  route(async (req, res) => {
+    const plate = sanitizeText(req.body?.plate, 32);
+    const type = sanitizeText(req.body?.type, 120);
+    const details = sanitizeText(req.body?.details, 2000);
+    const severity = String(req.body?.severity || 'medium');
+    if (!plate || !type || !details) throw new Error('پلاک، نوع تخلف و شرح آن الزامی است.');
+    if (!['low', 'medium', 'high', 'critical'].includes(severity)) throw new Error('شدت تخلف معتبر نیست.');
+    await securityRepo.createSecurityViolation({
+      id: crypto.randomUUID(), plate, type, details, severity,
+    }, req.actor);
+    res.json({ data: await securityRepo.getSecurityBootstrap(req.actor.id) });
+  }),
+);
+
+app.patch(
+  '/api/security/violations/:id/status',
+  authenticate,
+  requirePermission('security.violations.manage'),
+  route(async (req, res) => {
+    const status = String(req.body?.status || '');
+    if (!['open', 'closed'].includes(status)) throw new Error('وضعیت تخلف معتبر نیست.');
+    await securityRepo.setSecurityViolationStatus(req.params.id, status, req.actor);
+    res.json({ data: await securityRepo.getSecurityBootstrap(req.actor.id) });
+  }),
+);
+
+app.post(
+  '/api/security/lines',
+  authenticate,
+  requirePermission('security.lines.manage'),
+  route(async (req, res) => {
+    const name = sanitizeText(req.body?.name, 120);
+    const division = sanitizeText(req.body?.division, 120);
+    if (!name || !division) throw new Error('نام خط و تقسیم‌بندی الزامی است.');
+    await securityRepo.createSecurityLine({ id: crypto.randomUUID(), name, division }, req.actor);
+    res.json({ data: await securityRepo.getSecurityBootstrap(req.actor.id) });
+  }),
+);
+
+app.patch(
+  '/api/security/lines/:id/active',
+  authenticate,
+  requirePermission('security.lines.manage'),
+  route(async (req, res) => {
+    await securityRepo.setSecurityLineActive(req.params.id, Boolean(req.body?.active), req.actor);
+    res.json({ data: await securityRepo.getSecurityBootstrap(req.actor.id) });
+  }),
+);
+
+app.post(
+  '/api/security/shifts',
+  authenticate,
+  requirePermission('security.lines.manage'),
+  route(async (req, res) => {
+    const name = sanitizeText(req.body?.name, 120);
+    const startTime = String(req.body?.startTime || '');
+    const endTime = String(req.body?.endTime || '');
+    if (!name || !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)) {
+      throw new Error('نام شیفت و ساعت شروع و پایان معتبر الزامی است.');
+    }
+    await securityRepo.createSecurityShift({ id: crypto.randomUUID(), name, startTime, endTime }, req.actor);
+    res.json({ data: await securityRepo.getSecurityBootstrap(req.actor.id) });
+  }),
+);
+
+app.patch(
+  '/api/security/shifts/:id/active',
+  authenticate,
+  requirePermission('security.lines.manage'),
+  route(async (req, res) => {
+    await securityRepo.setSecurityShiftActive(req.params.id, Boolean(req.body?.active), req.actor);
+    res.json({ data: await securityRepo.getSecurityBootstrap(req.actor.id) });
+  }),
+);
+
+app.patch(
+  '/api/security/notifications/:id/read',
+  authenticate,
+  requirePermission('security.view'),
+  route(async (req, res) => {
+    await securityRepo.markNotificationRead(req.params.id, req.actor.id);
+    res.json({ data: await securityRepo.getSecurityBootstrap(req.actor.id) });
+  }),
+);
+
+/* ── پشتیبان کامل دیتابیس و تصاویر روی دیسک پایدار ─────────── */
+
+app.get(
+  '/api/admin/backups',
+  authenticate,
+  requirePermission('admin.backup'),
+  route(async (_req, res) => {
+    res.json({ backups: await listBackups() });
+  }),
+);
+
+app.post(
+  '/api/admin/backups',
+  authenticate,
+  requirePermission('admin.backup'),
+  route(async (req, res) => {
+    const backup = await createBackup();
+    await repo.addLog(req.actor, 'backup.create', `ساخت نسخه پشتیبان دیتابیس و تصاویر (${backup.id})`, 'backup', backup.id);
+    res.status(201).json({ backup });
+  }),
+);
+
+app.get(
+  '/api/admin/backups/:id/download',
+  authenticate,
+  requirePermission('admin.backup'),
+  route(async (req, res) => {
+    if (!(await backupExists(req.params.id))) {
+      fail(res, 'نسخه پشتیبان یافت نشد.', 404);
+      return;
+    }
+    const archive = backupArchive(req.params.id);
+    res.setHeader('Content-Type', 'application/gzip');
+    res.setHeader('Content-Disposition', `attachment; filename="${archive.fileName}"`);
+    archive.stream.on('error', (error) => {
+      console.error('[chapar-backup] خطا در ساخت آرشیو:', error?.message || error);
+      if (res.headersSent) res.destroy();
+    });
+    archive.stream.pipe(res);
+  }),
+);
+
 /* ── صندوق ایمیل سازمانی (اوت‌لوک) ─────────────────────────────
    این بخش فقط برای کاربر واردشده است؛ هر کاربر صندوق خودش را
    می‌بیند و مجوز جداگانه‌ای لازم نیست.
@@ -472,6 +752,7 @@ function aadstsCode(text) {
 app.get(
   '/api/mail/status',
   authenticate,
+  requirePermission('mail.view'),
   route(async (req, res) => {
     res.json(await mail.status(req.actor.id, { suggestedRedirect: callbackRedirectUri(req) }));
   }),
@@ -480,6 +761,7 @@ app.get(
 app.get(
   '/api/mail/diagnostics',
   authenticate,
+  requirePermission('mail.view'),
   route(async (req, res) => {
     res.json(mail.diagnostics({ suggestedRedirect: callbackRedirectUri(req) }));
   }),
@@ -488,6 +770,7 @@ app.get(
 app.get(
   '/api/mail/auth-url',
   authenticate,
+  requirePermission('mail.view'),
   route(async (req, res) => {
     if (!mail.mailConfigured()) {
       const info = mail.diagnostics({ suggestedRedirect: callbackRedirectUri(req) });
@@ -548,6 +831,7 @@ app.get(
 app.post(
   '/api/mail/disconnect',
   authenticate,
+  requirePermission('mail.view'),
   route(async (req, res) => {
     await mail.disconnectUser(req.actor.id);
     await repo.addLog(
@@ -564,6 +848,7 @@ app.post(
 app.get(
   '/api/mail/messages',
   authenticate,
+  requirePermission('mail.view'),
   route(async (req, res) => {
     res.json(await mail.inbox(req.actor.id, req.query?.top));
   }),
@@ -572,6 +857,7 @@ app.get(
 app.get(
   '/api/mail/messages/:id',
   authenticate,
+  requirePermission('mail.view'),
   route(async (req, res) => {
     res.json(await mail.message(req.actor.id, req.params.id));
   }),
@@ -580,6 +866,7 @@ app.get(
 app.post(
   '/api/mail/messages/:id/read',
   authenticate,
+  requirePermission('mail.view'),
   route(async (req, res) => {
     res.json(await mail.markRead(req.actor.id, req.params.id));
   }),

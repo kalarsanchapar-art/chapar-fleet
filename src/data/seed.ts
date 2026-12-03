@@ -320,6 +320,7 @@ export function createSeedDatabase(): Database {
       manager: [...DEFAULT_ROLE_PERMISSIONS.manager],
       inspector: [...DEFAULT_ROLE_PERMISSIONS.inspector],
       viewer: [...DEFAULT_ROLE_PERMISSIONS.viewer],
+      guard: [...DEFAULT_ROLE_PERMISSIONS.guard],
     },
     seededAt: new Date().toISOString(),
   };

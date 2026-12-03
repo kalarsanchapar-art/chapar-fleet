@@ -1,5 +1,5 @@
 import { query, run } from './db.mjs';
-import { ALL_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, effectivePermissions } from './permissions.mjs';
+import { ALL_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, ROLE_IDS, effectivePermissions } from './permissions.mjs';
 import { dateKeyInTehran, eligibility, inspectionResult } from './rules.mjs';
 
 const LOG_LIMIT = 800;
@@ -140,18 +140,19 @@ function mapSettings(row) {
 
 /* ── خواندن داده‌ها ─────────────────────────────────────────── */
 
-export async function loadPermissions() {
-  const rows = await query('SELECT role_id, permission FROM role_permissions');
-  const stored = { admin: [], manager: [], inspector: [], viewer: [] };
+function permissionsFromRows(rows) {
+  const stored = Object.fromEntries(ROLE_IDS.map((roleId) => [roleId, []]));
   rows.forEach((row) => {
     if (stored[row.role_id]) stored[row.role_id].push(row.permission);
   });
-  return {
-    admin: [...ALL_PERMISSIONS],
-    manager: effectivePermissions('manager', stored.manager),
-    inspector: effectivePermissions('inspector', stored.inspector),
-    viewer: effectivePermissions('viewer', stored.viewer),
-  };
+  return Object.fromEntries(
+    ROLE_IDS.map((roleId) => [roleId, effectivePermissions(roleId, stored[roleId])]),
+  );
+}
+
+export async function loadPermissions() {
+  const rows = await query('SELECT role_id, permission FROM role_permissions');
+  return permissionsFromRows(rows);
 }
 
 export async function getBootstrap() {
@@ -165,23 +166,31 @@ export async function getBootstrap() {
       query('SELECT * FROM app_settings WHERE id = 1'),
     ]);
 
-  const stored = { admin: [], manager: [], inspector: [], viewer: [] };
-  permissionRows.forEach((row) => {
-    if (stored[row.role_id]) stored[row.role_id].push(row.permission);
-  });
-
   return {
     version: 1,
     vehicles: vehicleRows.map(mapVehicle),
     inspections: inspectionRows.map(mapInspection),
     users: userRows.map(mapUser),
     logs: logRows.map(mapLog),
-    permissions: {
-      admin: [...ALL_PERMISSIONS],
-      manager: effectivePermissions('manager', stored.manager),
-      inspector: effectivePermissions('inspector', stored.inspector),
-      viewer: effectivePermissions('viewer', stored.viewer),
-    },
+    permissions: permissionsFromRows(permissionRows),
+    settings: mapSettings(settingsRows[0]),
+  };
+}
+
+/** حراست داده‌های عملیاتی را فقط از API اختصاصی خود می‌گیرد؛ این bootstrap عمومی خالی می‌ماند. */
+export async function getGuardBootstrap(userId) {
+  const [userRows, permissionRows, settingsRows] = await Promise.all([
+    query('SELECT * FROM users WHERE id = ? LIMIT 1', [userId]),
+    query('SELECT role_id, permission FROM role_permissions'),
+    query('SELECT * FROM app_settings WHERE id = 1'),
+  ]);
+  return {
+    version: 1,
+    vehicles: [],
+    inspections: [],
+    users: userRows.map(mapUser),
+    logs: [],
+    permissions: permissionsFromRows(permissionRows),
     settings: mapSettings(settingsRows[0]),
   };
 }
@@ -525,6 +534,7 @@ export async function setUserActive(id, active, actor) {
 }
 
 export async function setRolePermission(roleId, permission, enabled, actor) {
+  if (!ROLE_IDS.includes(roleId)) throw new Error('نقش نامعتبر است.');
   if (roleId === 'admin') throw new Error('دسترسی‌های نقش مدیر سامانه قابل تغییر نیست.');
   if (!ALL_PERMISSIONS.includes(permission)) throw new Error('مجوز نامعتبر است.');
 

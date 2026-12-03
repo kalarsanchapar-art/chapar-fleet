@@ -44,8 +44,11 @@ services:
       ADMIN_PASSWORD: admin1234
       ADMIN_EMAIL: admin@chapar.ir
       ADMIN_NAME: مدیر سامانه
+    volumes:
+      - uploadsdata:/app/uploads
     ports:
       - '8080:8080'
 
 volumes:
   dbdata:
+  uploadsdata:

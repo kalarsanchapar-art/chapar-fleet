@@ -88,6 +88,29 @@ export async function ensureSchema({ log = () => undefined } = {}) {
     }
   }
 
+  const now = nowSql();
+  const lineCount = await query('SELECT id FROM security_lines LIMIT 1');
+  if (lineCount.length === 0) {
+    await run(
+      `INSERT INTO security_lines (id, name, division, active, created_by_id, created_by_name, created_at)
+       VALUES (?,?,?,?,?,?,?),(?,?,?,?,?,?,?)`,
+      ['line-main', 'گیت اصلی', 'ورودی اصلی', 1, 'system', 'سامانه', now,
+       'line-loading', 'محوطه بارگیری', 'بارگیری', 1, 'system', 'سامانه', now],
+    );
+    log('خطوط پیش‌فرض حراست ساخته شد.');
+  }
+  const shiftCount = await query('SELECT id FROM security_shifts LIMIT 1');
+  if (shiftCount.length === 0) {
+    await run(
+      `INSERT INTO security_shifts (id, name, start_time, end_time, active, created_at)
+       VALUES (?,?,?,?,?,?),(?,?,?,?,?,?),(?,?,?,?,?,?)`,
+      ['shift-morning', 'صبح', '06:00', '14:00', 1, now,
+       'shift-evening', 'عصر', '14:00', '22:00', 1, now,
+       'shift-night', 'شب', '22:00', '06:00', 1, now],
+    );
+    log('شیفت‌های پیش‌فرض حراست ساخته شد.');
+  }
+
   const users = await query('SELECT id FROM users LIMIT 1');
   if (users.length === 0) {
     const issues = passwordIssues(ADMIN_PASSWORD);

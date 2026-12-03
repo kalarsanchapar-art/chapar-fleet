@@ -37,7 +37,8 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'گزارش‌ها و ارتباطات',
     items: [
       { to: '/reports', label: 'گزارش‌ها و خروجی', icon: 'chart', permission: 'reports.view' },
-      { to: '/mail', label: 'ایمیل سازمانی', icon: 'mail', showMail: true },
+      { to: '/mail', label: 'ایمیل سازمانی', icon: 'mail', permission: 'mail.view', showMail: true },
+      { to: '/security', label: 'حراست و تردد', icon: 'shield', permission: 'security.view' },
     ],
   },
   {
@@ -47,6 +48,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/admin/roles', label: 'نقش‌ها و دسترسی‌ها', icon: 'shield', permission: 'admin.roles' },
       { to: '/admin/logs', label: 'گزارش فعالیت‌ها', icon: 'list', permission: 'admin.logs' },
       { to: '/admin/settings', label: 'تنظیمات سامانه', icon: 'settings', permission: 'admin.settings' },
+      { to: '/admin/backups', label: 'پشتیبان‌گیری', icon: 'download', permission: 'admin.backup' },
     ],
   },
 ];

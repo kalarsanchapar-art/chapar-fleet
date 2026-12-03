@@ -10,13 +10,19 @@ export const ALL_PERMISSIONS = [
   'schedule.view',
   'reports.view',
   'reports.export',
+  'mail.view',
+  'security.view',
+  'security.events.manage',
+  'security.lines.manage',
+  'security.violations.manage',
   'admin.users',
   'admin.roles',
   'admin.logs',
   'admin.settings',
+  'admin.backup',
 ];
 
-export const ROLE_IDS = ['admin', 'manager', 'inspector', 'viewer'];
+export const ROLE_IDS = ['admin', 'manager', 'inspector', 'viewer', 'guard'];
 
 export const DEFAULT_ROLE_PERMISSIONS = {
   admin: [...ALL_PERMISSIONS],
@@ -30,6 +36,11 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'schedule.view',
     'reports.view',
     'reports.export',
+    'mail.view',
+    'security.view',
+    'security.events.manage',
+    'security.lines.manage',
+    'security.violations.manage',
     'admin.logs',
   ],
   inspector: [
@@ -39,6 +50,7 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'inspections.create',
     'plate.view',
     'schedule.view',
+    'mail.view',
   ],
   viewer: [
     'dashboard.view',
@@ -47,6 +59,12 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'plate.view',
     'schedule.view',
     'reports.view',
+    'mail.view',
+  ],
+  guard: [
+    'security.view',
+    'security.events.manage',
+    'security.violations.manage',
   ],
 };
 
