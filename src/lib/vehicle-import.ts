@@ -1,5 +1,5 @@
 import type { Plate } from '../types';
-import { emptyPlate, latinLetterOf, PLATE_LETTERS, PLATE_REGIONS } from './plates';
+import { emptyPlate, latinLetterOf, PLATE_LETTERS } from './plates';
 import { toLatinDigits } from './digits';
 
 /* ─────────────────────────────────────────────────────────────
@@ -29,11 +29,12 @@ export function parseImportedPlate(text: string): Plate | null {
   if (!letter) return null;
 
   const region = latin.match(/ایران\s*(\d{2})/) ?? latin.match(/(\d{2})\s*$/);
+  if (!region) return null;
   const plate = emptyPlate();
   plate.left = core[1];
   plate.letter = letter.letter;
   plate.right = core[3];
-  plate.region = region && PLATE_REGIONS.includes(region[1]) ? region[1] : '';
+  plate.region = region[1];
   return plate;
 }
 
@@ -88,7 +89,6 @@ export function parseVehicleCsv(text: string): ImportRow[] {
     if (!driverName) errors.push('نام راننده خالی است');
     if (!ownerName) errors.push('نام مالک خالی است');
     if (!cameraAsset) errors.push('شماره اموال دوربین خالی است');
-    if (!gpsAsset) errors.push('شماره اموال ردیاب خالی است');
 
     rows.push({
       line: index + 1,
@@ -108,8 +108,8 @@ export function parseVehicleCsv(text: string): ImportRow[] {
 /** نمونه‌ی فایل برای دانلود، با همان ستون‌ها. */
 export function vehicleCsvTemplate(): string {
   return [
-    'پلاک,نام راننده,نام مالک,شماره اموال دوربین,شماره اموال ردیاب,وضعیت فعال',
-    '۷۲ س ۵۷۷ ایران ۳۰,علی رضایی,شرکت کالا رسان چاپار,CAM-1404-0001,GPS-1404-0001,بله',
+    'پلاک,نام راننده,نام مالک,شماره اموال دوربین,شماره اموال ردیاب (اختیاری),وضعیت فعال',
+    '۷۲ س ۵۷۷ ایران ۳۰,علی رضایی,شرکت کالا رسان چاپار,CAM-1404-0001,,بله',
   ].join('\r\n');
 }
 

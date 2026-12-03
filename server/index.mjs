@@ -288,8 +288,8 @@ const validateVehicle = (payload) => {
   if (!payload.driverName || !payload.ownerName) {
     throw new Error('نام راننده و نام مالک خودرو الزامی است.');
   }
-  if (!payload.cameraAsset || !payload.gpsAsset) {
-    throw new Error('شماره اموال دوربین و ردیاب الزامی است.');
+  if (!payload.cameraAsset) {
+    throw new Error('شماره اموال دوربین الزامی است.');
   }
   if (!payload.id) throw new Error('شناسه خودرو ارسال نشده است.');
 };
@@ -310,7 +310,7 @@ app.put(
   authenticate,
   requirePermission('vehicles.manage'),
   route(async (req, res) => {
-    if (!req.body.driverName || !req.body.ownerName || !req.body.cameraAsset || !req.body.gpsAsset) {
+    if (!req.body.driverName || !req.body.ownerName || !req.body.cameraAsset) {
       throw new Error('اطلاعات خودرو کامل نیست.');
     }
     await repo.updateVehicleRecord(req.params.id, req.body, req.actor);

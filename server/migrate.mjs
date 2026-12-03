@@ -21,6 +21,11 @@ const COLUMNS = [
   ['users', 'email', "VARCHAR(160) NOT NULL DEFAULT ''"],
   ['app_settings', 'theme_mode', "VARCHAR(8) NOT NULL DEFAULT 'light'"],
   ['app_settings', 'density', "VARCHAR(12) NOT NULL DEFAULT 'comfortable'"],
+  ['app_settings', 'seo_title', "VARCHAR(180) NOT NULL DEFAULT ''"],
+  ['app_settings', 'seo_description', "VARCHAR(320) NOT NULL DEFAULT ''"],
+  ['app_settings', 'seo_keywords', "VARCHAR(500) NOT NULL DEFAULT ''"],
+  ['app_settings', 'canonical_url', "VARCHAR(512) NOT NULL DEFAULT 'https://chaparcheck.me/'"],
+  ['app_settings', 'seo_image_url', "VARCHAR(1000) NOT NULL DEFAULT ''"],
   // بایگانی خودرو: حذف فیزیکی نمی‌شود تا سوابق بازرسی از بین نرود.
   ['vehicles', 'archived_at', 'DATETIME NULL'],
 ];

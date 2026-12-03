@@ -13,6 +13,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   accentColor: '#3d84c6',
   themeMode: 'light',
   density: 'comfortable',
+  seoTitle: '',
+  seoDescription: 'سامانه پایش ناوگان و مدیریت بازرسی خودروها - شرکت کالا رسان چاپار',
+  seoKeywords: 'مدیریت ناوگان، بازرسی خودرو، حمل و نقل چاپار',
+  canonicalUrl: 'https://chaparcheck.me/',
+  seoImageUrl: '',
 };
 
 export const THEME_PRESETS: {
@@ -179,6 +184,76 @@ export function applyTheme(settings: AppSettings): void {
 
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', mode === 'dark' ? mix(primary, '#000000', 0.55) : primary);
+}
+
+function safeWebUrl(value: string): string {
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : '';
+  } catch {
+    return '';
+  }
+}
+
+function updateMeta(key: string, content: string, attribute: 'name' | 'property' = 'name'): void {
+  let meta = document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`);
+  if (!content) {
+    meta?.remove();
+    return;
+  }
+  if (!meta) {
+    meta = document.createElement('meta');
+    meta.setAttribute(attribute, key);
+    document.head.appendChild(meta);
+  }
+  meta.setAttribute('content', content);
+}
+
+/** عنوان، توضیحات، اشتراک‌گذاری و آیکن مرورگر را از تنظیمات سازمان اعمال می‌کند. */
+export function applySeo(settings: AppSettings): void {
+  if (typeof document === 'undefined') return;
+
+  const title = settings.seoTitle.trim() || `${settings.companyName} | ${settings.systemName}`;
+  const description = settings.seoDescription.trim() || `${settings.systemName} - ${settings.companyName}`;
+  const canonical = safeWebUrl(settings.canonicalUrl);
+  const image = safeWebUrl(settings.seoImageUrl);
+  document.title = title;
+
+  updateMeta('description', description);
+  updateMeta('keywords', settings.seoKeywords.trim());
+  updateMeta('og:type', 'website', 'property');
+  updateMeta('og:title', title, 'property');
+  updateMeta('og:description', description, 'property');
+  updateMeta('og:url', canonical || window.location.href, 'property');
+  updateMeta('og:image', image, 'property');
+  updateMeta('twitter:card', image ? 'summary_large_image' : 'summary');
+  updateMeta('twitter:title', title);
+  updateMeta('twitter:description', description);
+  updateMeta('twitter:image', image);
+
+  let canonicalLink = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (canonical) {
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.rel = 'canonical';
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.href = canonical;
+  } else {
+    canonicalLink?.remove();
+  }
+
+  let icon = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (settings.logoDataUrl) {
+    if (!icon) {
+      icon = document.createElement('link');
+      icon.rel = 'icon';
+      document.head.appendChild(icon);
+    }
+    icon.href = settings.logoDataUrl;
+  } else {
+    icon?.remove();
+  }
 }
 
 export function brandTitle(settings: AppSettings): string {

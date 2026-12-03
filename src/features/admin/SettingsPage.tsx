@@ -10,6 +10,7 @@ import {
   DENSITIES,
   THEME_MODES,
   THEME_PRESETS,
+  applySeo,
   applyTheme,
   mix,
   resolveSettings,
@@ -21,9 +22,32 @@ function safeHex(value: string, fallback: string): string {
   return HEX_PATTERN.test(value) ? value : fallback;
 }
 
+function isHttpUrl(value: string): boolean {
+  if (!value.trim()) return true;
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function escapeXml(value: string): string {
+  const entities: Record<string, string> = {
+    '<': '&lt;',
+    '>': '&gt;',
+    '&': '&amp;',
+    "'": '&apos;',
+    '"': '&quot;',
+  };
+  return value.replace(/[<>&'\"]/g, (char) => entities[char] ?? char);
+}
+
 export function SettingsPage() {
   const { settings, updateSettings, notify, serverMode } = useApp();
   const [form, setForm] = useState<AppSettings>(settings);
+  const [logoShape, setLogoShape] = useState<'rounded' | 'circle'>('rounded');
+  const [logoTextColor, setLogoTextColor] = useState('#ffffff');
   const logoRef = useRef<HTMLInputElement | null>(null);
   const savedSettings = useRef<AppSettings>(settings);
 
@@ -32,13 +56,20 @@ export function SettingsPage() {
   const update = (patch: Partial<AppSettings>) => setForm((prev) => ({ ...prev, ...patch }));
   const dirty = JSON.stringify(form) !== JSON.stringify(settings);
 
-  /* پیش‌نمایش زنده: تم و رنگ بلافاصله روی کل سامانه اعمال می‌شود */
+  /* پیش‌نمایش زنده: پوسته و اطلاعات مرورگر هم‌زمان با تنظیمات به‌روز می‌شوند */
   useEffect(() => {
     applyTheme(resolveSettings(form));
+    applySeo(form);
   }, [form]);
 
-  /* تا ذخیره نشده، با خروج از صفحه تنظیمات ذخیره‌شده برمی‌گردد */
-  useEffect(() => () => applyTheme(savedSettings.current), []);
+  /* تا ذخیره نشده، با خروج از صفحه تنظیمات تنظیمات ذخیره‌شده برمی‌گردد */
+  useEffect(
+    () => () => {
+      applyTheme(savedSettings.current);
+      applySeo(savedSettings.current);
+    },
+    [],
+  );
 
   const handleLogoFile = (file?: File | null) => {
     if (!file) return;
@@ -55,7 +86,24 @@ export function SettingsPage() {
     reader.readAsDataURL(file);
   };
 
+  const createLogo = () => {
+    const mark = (form.logoLetter.trim() || form.companyName.trim().slice(0, 2) || 'چ').slice(0, 2);
+    const background = safeHex(form.primaryColor, DEFAULT_SETTINGS.primaryColor);
+    const accentColor = safeHex(form.accentColor, DEFAULT_SETTINGS.accentColor);
+    const foreground = safeHex(logoTextColor, '#ffffff');
+    const shape = logoShape === 'circle'
+      ? `<circle cx="256" cy="256" r="244" fill="${background}"/>`
+      : `<rect x="12" y="12" width="488" height="488" rx="112" fill="${background}"/>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${shape}<circle cx="405" cy="108" r="29" fill="${accentColor}"/><text x="256" y="278" text-anchor="middle" dominant-baseline="middle" fill="${foreground}" font-family="Vazirmatn, sans-serif" font-size="190" font-weight="800" direction="rtl">${escapeXml(mark)}</text></svg>`;
+    update({ logoDataUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` });
+    notify('لوگوی متنی ساخته شد؛ برای استفاده در سامانه، تنظیمات را ذخیره کنید.', 'ok');
+  };
+
   const save = () => {
+    if (!isHttpUrl(form.canonicalUrl) || !isHttpUrl(form.seoImageUrl)) {
+      notify('نشانی canonical و تصویر اشتراک‌گذاری باید با http:// یا https:// شروع شود.', 'danger');
+      return;
+    }
     const payload: AppSettings = {
       ...form,
       companyName: form.companyName.trim() || DEFAULT_SETTINGS.companyName,
@@ -65,6 +113,11 @@ export function SettingsPage() {
       accentColor: safeHex(form.accentColor, DEFAULT_SETTINGS.accentColor),
       themeMode: form.themeMode === 'dark' || form.themeMode === 'auto' ? form.themeMode : 'light',
       density: form.density === 'compact' ? 'compact' : 'comfortable',
+      seoTitle: form.seoTitle.trim().slice(0, 180),
+      seoDescription: form.seoDescription.trim().slice(0, 320),
+      seoKeywords: form.seoKeywords.trim().slice(0, 500),
+      canonicalUrl: form.canonicalUrl.trim().slice(0, 512),
+      seoImageUrl: form.seoImageUrl.trim().slice(0, 1000),
     };
     const result = updateSettings(payload);
     if (!result.ok) {
@@ -388,7 +441,121 @@ export function SettingsPage() {
               <hr className="divider" />
 
               <div className="tiny muted" style={{ lineHeight: 1.9 }}>
-                عنوان مرورگر: <span className="strong">{form.companyName}</span> | {form.systemName}
+                عنوان مرورگر: <span className="strong">{form.seoTitle.trim() || `${form.companyName} | ${form.systemName}`}</span>
+              </div>
+            </div>
+          </section>
+
+          <section className="card">
+            <div className="card__head">
+              <div>
+                <div className="card__title">سازنده لوگوی اختصاصی</div>
+                <div className="card__sub">از نشان متنی و رنگ‌های سازمانی یک لوگوی برداری بسازید؛ لوگو به‌عنوان نماد مرورگر هم استفاده می‌شود.</div>
+              </div>
+            </div>
+            <div className="card__body">
+              <div className="form-grid">
+                <Field label="شکل لوگو">
+                  <div className="segmented segmented--block" role="radiogroup" aria-label="شکل لوگو">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={logoShape === 'rounded'}
+                      className={['segmented__opt', logoShape === 'rounded' ? 'segmented__opt--active' : ''].filter(Boolean).join(' ')}
+                      onClick={() => setLogoShape('rounded')}
+                    >
+                      مربع گرد
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={logoShape === 'circle'}
+                      className={['segmented__opt', logoShape === 'circle' ? 'segmented__opt--active' : ''].filter(Boolean).join(' ')}
+                      onClick={() => setLogoShape('circle')}
+                    >
+                      دایره‌ای
+                    </button>
+                  </div>
+                </Field>
+                <Field label="رنگ نوشته لوگو">
+                  <input
+                    type="color"
+                    className="color-input"
+                    value={logoTextColor}
+                    onChange={(event) => setLogoTextColor(event.target.value)}
+                    aria-label="رنگ نوشته لوگو"
+                  />
+                </Field>
+              </div>
+              <div className="tiny muted mt-8 mb-12">
+                نشان از حروف واردشده در بخش لوگو ساخته می‌شود؛ رنگ زمینه از رنگ اصلی و نقطه تأکید از رنگ سازمانی گرفته می‌شود.
+              </div>
+              <Button variant="primary" icon="check" block onClick={createLogo}>
+                ساخت لوگو از نشان متنی
+              </Button>
+            </div>
+          </section>
+
+          <section className="card">
+            <div className="card__head">
+              <div>
+                <div className="card__title">تنظیمات سئو و اشتراک‌گذاری</div>
+                <div className="card__sub">عنوان و توضیحات مرورگر، آدرس canonical و پیش‌نمایش شبکه‌های اجتماعی را تنظیم کنید.</div>
+              </div>
+            </div>
+            <div className="card__body">
+              <div className="stack-16">
+                <Field label="عنوان سئو" hint="تا ۱۸۰ نویسه؛ در صورت خالی‌بودن از نام شرکت و سامانه استفاده می‌شود.">
+                  <Input
+                    value={form.seoTitle}
+                    onChange={(event) => update({ seoTitle: event.target.value })}
+                    placeholder={`${form.companyName} | ${form.systemName}`}
+                    maxLength={180}
+                  />
+                </Field>
+                <Field label="توضیحات متا" hint="خلاصه‌ای کوتاه برای نتیجه جست‌وجو و اشتراک‌گذاری؛ حداکثر ۳۲۰ نویسه.">
+                  <textarea
+                    className="textarea"
+                    rows={4}
+                    value={form.seoDescription}
+                    onChange={(event) => update({ seoDescription: event.target.value })}
+                    maxLength={320}
+                    placeholder="توضیح کوتاه درباره سامانه و خدمات سازمان"
+                  />
+                </Field>
+                <Field label="کلیدواژه‌ها" hint="با ویرگول جدا کنید؛ مانند مدیریت ناوگان، بازرسی خودرو.">
+                  <Input
+                    value={form.seoKeywords}
+                    onChange={(event) => update({ seoKeywords: event.target.value })}
+                    maxLength={500}
+                    placeholder="مدیریت ناوگان، بازرسی خودرو"
+                  />
+                </Field>
+                <Field label="آدرس اصلی سایت (Canonical)" hint="آدرس کامل سایت؛ از http:// یا https:// استفاده کنید.">
+                  <Input
+                    type="url"
+                    value={form.canonicalUrl}
+                    onChange={(event) => update({ canonicalUrl: event.target.value })}
+                    maxLength={512}
+                    dir="ltr"
+                    placeholder="https://chaparcheck.me/"
+                  />
+                </Field>
+                <Field label="تصویر پیش‌نمایش اشتراک‌گذاری" hint="اختیاری؛ باید یک نشانی عمومی و کامل تصویر باشد.">
+                  <Input
+                    type="url"
+                    value={form.seoImageUrl}
+                    onChange={(event) => update({ seoImageUrl: event.target.value })}
+                    maxLength={1000}
+                    dir="ltr"
+                    placeholder="https://example.com/social-preview.jpg"
+                  />
+                </Field>
+              </div>
+              <div className="preview-sample mt-14">
+                <div className="strong">{form.seoTitle.trim() || `${form.companyName} | ${form.systemName}`}</div>
+                <div className="tiny muted mt-4">{form.seoDescription.trim() || `${form.systemName} - ${form.companyName}`}</div>
+                <div className="num tiny text-navy mt-4">{form.canonicalUrl || 'نشانی اصلی تنظیم نشده است'}</div>
               </div>
             </div>
           </section>

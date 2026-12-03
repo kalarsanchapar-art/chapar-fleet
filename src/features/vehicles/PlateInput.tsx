@@ -1,5 +1,5 @@
 import type { Plate } from '../../types';
-import { PLATE_LETTERS, PLATE_REGIONS } from '../../lib/plates';
+import { PLATE_LETTERS } from '../../lib/plates';
 import { onlyDigits, toFaDigits } from '../../lib/digits';
 
 /**
@@ -48,19 +48,15 @@ export function PlateInput({
         aria-label="سه رقم پلاک"
       />
       <span className="plate-input__sep">—</span>
-      <select
-        className="select plate-input__region"
-        value={value.region}
-        onChange={(event) => update({ region: event.target.value })}
-        aria-label="کد ایران"
-      >
-        <option value="">کد</option>
-        {PLATE_REGIONS.map((region) => (
-          <option key={region} value={region}>
-            {toFaDigits(region)}
-          </option>
-        ))}
-      </select>
+      <input
+        className="input plate-input__region"
+        value={toFaDigits(value.region)}
+        onChange={(event) => update({ region: onlyDigits(event.target.value, 2) })}
+        placeholder="کد"
+        inputMode="numeric"
+        maxLength={2}
+        aria-label="کد دو رقمی ایران"
+      />
     </div>
   );
 }

@@ -164,6 +164,11 @@ export interface AppSettings {
   accentColor: string;
   themeMode: ThemeMode;
   density: Density;
+  seoTitle: string;
+  seoDescription: string;
+  seoKeywords: string;
+  canonicalUrl: string;
+  seoImageUrl: string;
 }
 
 /* ── صندوق ایمیل سازمانی (اتصال به اوت‌لوک) ─────────────────── */

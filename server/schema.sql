@@ -96,6 +96,11 @@ CREATE TABLE IF NOT EXISTS app_settings (
   accent_color VARCHAR(9) NOT NULL DEFAULT '#3d84c6',
   theme_mode VARCHAR(8) NOT NULL DEFAULT 'light',
   density VARCHAR(12) NOT NULL DEFAULT 'comfortable',
+  seo_title VARCHAR(180) NOT NULL DEFAULT '',
+  seo_description VARCHAR(320) NOT NULL DEFAULT '',
+  seo_keywords VARCHAR(500) NOT NULL DEFAULT '',
+  canonical_url VARCHAR(512) NOT NULL DEFAULT 'https://chaparcheck.me/',
+  seo_image_url VARCHAR(1000) NOT NULL DEFAULT '',
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

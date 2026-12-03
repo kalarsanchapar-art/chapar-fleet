@@ -26,7 +26,7 @@ import type {
 } from '../types';
 import { createSeedDatabase } from '../data/seed';
 import { clearSession, loadDatabase, loadSession, saveDatabase, saveSession } from '../lib/storage';
-import { applyTheme, brandTitle, resolveSettings, watchSystemTheme } from '../lib/settings';
+import { applySeo, applyTheme, brandTitle, resolveSettings, watchSystemTheme } from '../lib/settings';
 import { SESSION_IDLE_MS, checkPasswordStrength } from '../lib/security';
 import { setReportBrand } from '../lib/export';
 import * as apiClient from '../lib/api';
@@ -196,7 +196,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     applyTheme(settings);
-    document.title = `${settings.companyName} | ${settings.systemName}`;
+    applySeo(settings);
     setReportBrand({
       name: brandTitle(settings),
       logo: settings.logoDataUrl || settings.logoLetter || 'چ',
@@ -526,8 +526,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!input.driverName.trim() || !input.ownerName.trim()) {
         return { ok: false, message: 'نام راننده و نام مالک خودرو الزامی است.' };
       }
-      if (!input.cameraAsset.trim() || !input.gpsAsset.trim()) {
-        return { ok: false, message: 'شماره اموال دوربین و ردیاب الزامی است.' };
+      if (!input.cameraAsset.trim()) {
+        return { ok: false, message: 'شماره اموال دوربین الزامی است.' };
       }
       const key = plateSearchKey(input.plate);
       if (db.vehicles.some((v) => plateSearchKey(v.plate) === key)) {

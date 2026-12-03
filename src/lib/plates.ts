@@ -43,8 +43,6 @@ export const PLATE_LETTERS: { letter: string; latin: string }[] = [
   { letter: 'گ', latin: 'g' },
 ];
 
-export const PLATE_REGIONS = ['10', '11', '12', '19', '22', '27', '29', '31', '33', '36', '42', '44', '45', '53', '55', '58', '63', '66', '68', '74', '77', '82', '88', '91'];
-
 export function emptyPlate(): Plate {
   return { left: '', letter: 'ب', right: '', region: '' };
 }

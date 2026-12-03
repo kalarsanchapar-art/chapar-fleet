@@ -181,7 +181,7 @@ export function VehiclesPage() {
           </div>
           <div>
             <span className="muted">ردیاب: </span>
-            <span className="num">{row.vehicle.gpsAsset}</span>
+            <span className="num">{row.vehicle.gpsAsset || 'ثبت نشده'}</span>
           </div>
         </div>
       ),

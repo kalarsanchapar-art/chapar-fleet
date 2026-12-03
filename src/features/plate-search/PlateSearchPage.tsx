@@ -159,7 +159,7 @@ export function PlateSearchPage() {
                 <div className="plate-result__main">
                   <div className="plate-result__name">{vehicle.driverName}</div>
                   <div className="plate-result__meta">
-                    مالک: {vehicle.ownerName} — دوربین {vehicle.cameraAsset} — ردیاب {vehicle.gpsAsset}
+                    مالک: {vehicle.ownerName} — دوربین {vehicle.cameraAsset} — ردیاب {vehicle.gpsAsset || 'ثبت نشده'}
                   </div>
                 </div>
                 <Icon name="chevron-left" size={16} />
@@ -201,7 +201,7 @@ export function PlateSearchPage() {
                 <div className="grow">
                   <div className="vehicle-head__title">{selected.driverName}</div>
                   <div className="small muted">
-                    مالک: {selected.ownerName} — شماره اموال: {selected.cameraAsset} / {selected.gpsAsset}
+                    مالک: {selected.ownerName} — شماره اموال: {selected.cameraAsset} / {selected.gpsAsset || 'ثبت نشده'}
                   </div>
                 </div>
                 <div className="flex gap-6 wrap">

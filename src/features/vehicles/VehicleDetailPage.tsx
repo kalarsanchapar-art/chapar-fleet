@@ -229,7 +229,7 @@ export function VehicleDetailPage() {
             </div>
             <div className="kv__item">
               <span className="kv__label">شماره اموال ردیاب GPS</span>
-              <span className="kv__value num">{vehicle.gpsAsset}</span>
+              <span className="kv__value num">{vehicle.gpsAsset || 'ثبت نشده'}</span>
             </div>
             <div className="kv__item">
               <span className="kv__label">تاریخ ثبت در سامانه</span>

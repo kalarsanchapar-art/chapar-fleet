@@ -114,6 +114,11 @@ function mapSettings(row) {
       accentColor: '#3d84c6',
       themeMode: 'light',
       density: 'comfortable',
+      seoTitle: '',
+      seoDescription: 'سامانه پایش ناوگان و مدیریت بازرسی خودروها - شرکت کالا رسان چاپار',
+      seoKeywords: 'مدیریت ناوگان، بازرسی خودرو، حمل و نقل چاپار',
+      canonicalUrl: 'https://chaparcheck.me/',
+      seoImageUrl: '',
     };
   }
   return {
@@ -125,6 +130,11 @@ function mapSettings(row) {
     accentColor: row.accent_color || '#3d84c6',
     themeMode: row.theme_mode === 'dark' || row.theme_mode === 'auto' ? row.theme_mode : 'light',
     density: row.density === 'compact' ? 'compact' : 'comfortable',
+    seoTitle: row.seo_title ?? '',
+    seoDescription: row.seo_description ?? '',
+    seoKeywords: row.seo_keywords ?? '',
+    canonicalUrl: row.canonical_url ?? 'https://chaparcheck.me/',
+    seoImageUrl: row.seo_image_url ?? '',
   };
 }
 
@@ -248,7 +258,7 @@ export async function createVehicle(payload, actor) {
       payload.driverName,
       payload.ownerName,
       payload.cameraAsset,
-      payload.gpsAsset,
+      payload.gpsAsset || '',
       bool(payload.active !== false),
       payload.notes || '',
       toSqlDateTime(),
@@ -287,7 +297,7 @@ export async function updateVehicleRecord(id, payload, actor) {
       payload.driverName,
       payload.ownerName,
       payload.cameraAsset,
-      payload.gpsAsset,
+      payload.gpsAsset || '',
       bool(payload.active !== false),
       payload.notes || '',
       id,
@@ -542,12 +552,16 @@ export async function setRolePermission(roleId, permission, enabled, actor) {
 export async function saveSettings(payload, actor) {
   await run(
     `INSERT INTO app_settings
-       (id, company_name, system_name, logo_data_url, logo_letter, primary_color, accent_color, theme_mode, density)
-     VALUES (1,?,?,?,?,?,?,?,?)
+       (id, company_name, system_name, logo_data_url, logo_letter, primary_color, accent_color, theme_mode, density,
+        seo_title, seo_description, seo_keywords, canonical_url, seo_image_url)
+     VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?,?)
      ON DUPLICATE KEY UPDATE company_name = VALUES(company_name), system_name = VALUES(system_name),
        logo_data_url = VALUES(logo_data_url), logo_letter = VALUES(logo_letter),
        primary_color = VALUES(primary_color), accent_color = VALUES(accent_color),
-       theme_mode = VALUES(theme_mode), density = VALUES(density)`,
+       theme_mode = VALUES(theme_mode), density = VALUES(density),
+       seo_title = VALUES(seo_title), seo_description = VALUES(seo_description),
+       seo_keywords = VALUES(seo_keywords), canonical_url = VALUES(canonical_url),
+       seo_image_url = VALUES(seo_image_url)`,
     [
       payload.companyName || '',
       payload.systemName || '',
@@ -557,6 +571,11 @@ export async function saveSettings(payload, actor) {
       payload.accentColor || '#3d84c6',
       ['light', 'dark', 'auto'].includes(payload.themeMode) ? payload.themeMode : 'light',
       payload.density === 'compact' ? 'compact' : 'comfortable',
+      String(payload.seoTitle || '').slice(0, 180),
+      String(payload.seoDescription || '').slice(0, 320),
+      String(payload.seoKeywords || '').slice(0, 500),
+      String(payload.canonicalUrl ?? 'https://chaparcheck.me/').slice(0, 512),
+      String(payload.seoImageUrl || '').slice(0, 1000),
     ],
   );
 

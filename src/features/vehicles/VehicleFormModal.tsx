@@ -75,7 +75,6 @@ export function VehicleFormModal({
     if (!form.driverName.trim()) nextErrors.driverName = 'نام و نام خانوادگی راننده الزامی است.';
     if (!form.ownerName.trim()) nextErrors.ownerName = 'نام مالک خودرو الزامی است.';
     if (!form.cameraAsset.trim()) nextErrors.cameraAsset = 'شماره اموال دوربین الزامی است.';
-    if (!form.gpsAsset.trim()) nextErrors.gpsAsset = 'شماره اموال ردیاب الزامی است.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
@@ -115,7 +114,7 @@ export function VehicleFormModal({
     <Modal
       open={open}
       title={vehicle ? 'ویرایش اطلاعات خودرو' : 'ثبت خودرو جدید'}
-      subtitle="پلاک، راننده، مالک و شماره اموال تجهیزات ناوگان را وارد کنید."
+      subtitle="پلاک، راننده، مالک و شماره اموال تجهیزات ناوگان را وارد کنید؛ شماره GPS اختیاری است."
       onClose={onClose}
       footer={
         <>
@@ -171,7 +170,7 @@ export function VehicleFormModal({
           />
         </Field>
 
-        <Field label="شماره اموال ردیاب GPS" required error={errors.gpsAsset} hint="مثال: GPS-1402-0117">
+        <Field label="شماره اموال ردیاب GPS (اختیاری)" hint="اگر خودرو ردیاب یا شماره اموال ندارد، این قسمت را خالی بگذارید.">
           <Input
             value={form.gpsAsset}
             onChange={(event) => update({ gpsAsset: event.target.value })}
