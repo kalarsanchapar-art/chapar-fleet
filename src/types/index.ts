@@ -64,6 +64,8 @@ export interface Vehicle {
   notes: string;
   createdAt: string;
   createdBy: string;
+  /** تاریخ بایگانی؛ اگر مقدار داشته باشد خودرو از فهرست کاری خارج شده است. */
+  archivedAt?: string | null;
 }
 
 export type EquipmentStatus = 'ok' | 'faulty' | 'missing' | 'na';
@@ -104,6 +106,7 @@ export type ActivityAction =
   | 'inspection.create'
   | 'vehicle.create'
   | 'vehicle.update'
+  | 'vehicle.archive'
   | 'user.create'
   | 'user.update'
   | 'role.update'

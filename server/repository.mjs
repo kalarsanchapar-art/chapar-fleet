@@ -47,6 +47,7 @@ function mapVehicle(row) {
     notes: row.notes || '',
     createdAt: toIso(row.created_at),
     createdBy: row.created_by || '',
+    archivedAt: row.archived_at ? toIso(row.archived_at) : null,
   };
 }
 
@@ -226,7 +227,7 @@ export async function addLog(actor, action, description, entityType, entityId) {
 export async function createVehicle(payload, actor) {
   const plate = payload.plate || {};
   const duplicate = await query(
-    'SELECT id FROM vehicles WHERE plate_left = ? AND plate_letter = ? AND plate_right = ? AND plate_region = ? LIMIT 1',
+    'SELECT id FROM vehicles WHERE plate_left = ? AND plate_letter = ? AND plate_right = ? AND plate_region = ? AND archived_at IS NULL LIMIT 1',
     [plate.left, plate.letter, plate.right, plate.region],
   );
   if (duplicate.length > 0) {
@@ -267,7 +268,7 @@ export async function createVehicle(payload, actor) {
 export async function updateVehicleRecord(id, payload, actor) {
   const plate = payload.plate || {};
   const duplicate = await query(
-    'SELECT id FROM vehicles WHERE plate_left = ? AND plate_letter = ? AND plate_right = ? AND plate_region = ? AND id <> ? LIMIT 1',
+    'SELECT id FROM vehicles WHERE plate_left = ? AND plate_letter = ? AND plate_right = ? AND plate_region = ? AND id <> ? AND archived_at IS NULL LIMIT 1',
     [plate.left, plate.letter, plate.right, plate.region, id],
   );
   if (duplicate.length > 0) {
@@ -294,6 +295,42 @@ export async function updateVehicleRecord(id, payload, actor) {
   );
 
   await addLog(actor, 'vehicle.update', `ویرایش اطلاعات خودرو ${payload.driverName}`, 'vehicle', id);
+}
+
+/**
+ * بایگانی خودرو (حذف از فهرست کاری).
+ * رکورد خودرو و همه سوابق بازرسی آن برای همیشه حفظ می‌شوند.
+ */
+export async function archiveVehicle(id, actor) {
+  const rows = await query('SELECT driver_name, plate_left, plate_letter, plate_right FROM vehicles WHERE id = ? LIMIT 1', [id]);
+  if (rows.length === 0) throw new Error('خودرو یافت نشد.');
+  const row = rows[0];
+
+  await run('UPDATE vehicles SET active = 0, archived_at = ? WHERE id = ?', [toSqlDateTime(), id]);
+
+  await addLog(
+    actor,
+    'vehicle.archive',
+    `بایگانی خودرو ${row.plate_left} ${row.plate_letter} ${row.plate_right} به نام ${row.driver_name} — سوابق بازرسی حفظ شد`,
+    'vehicle',
+    id,
+  );
+}
+
+/** بازگرداندن خودرو از بایگانی به فهرست کاری. */
+export async function restoreVehicle(id, actor) {
+  const rows = await query('SELECT driver_name FROM vehicles WHERE id = ? LIMIT 1', [id]);
+  if (rows.length === 0) throw new Error('خودرو یافت نشد.');
+
+  await run('UPDATE vehicles SET active = 1, archived_at = NULL WHERE id = ?', [id]);
+
+  await addLog(
+    actor,
+    'vehicle.update',
+    `بازگرداندن خودرو ${rows[0].driver_name} از بایگانی به فهرست ناوگان`,
+    'vehicle',
+    id,
+  );
 }
 
 /* ── بازرسی‌ها ──────────────────────────────────────────────── */

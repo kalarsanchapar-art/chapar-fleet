@@ -27,6 +27,7 @@ const ACTION_ICONS: Record<ActivityAction, IconName> = {
   'inspection.create': 'clipboard',
   'vehicle.create': 'truck',
   'vehicle.update': 'edit',
+  'vehicle.archive': 'close',
   'user.create': 'users',
   'user.update': 'users',
   'role.update': 'shield',
@@ -45,7 +46,10 @@ export function DashboardPage() {
   const { vehicles, inspections, logs, today, can } = useApp();
 
   const rows = useMemo<Row[]>(
-    () => vehicles.map((vehicle) => ({ vehicle, summary: vehicleSummary(vehicle.id, inspections, today) })),
+    () =>
+      vehicles
+        .filter((vehicle) => !vehicle.archivedAt)
+        .map((vehicle) => ({ vehicle, summary: vehicleSummary(vehicle.id, inspections, today) })),
     [vehicles, inspections, today],
   );
 
@@ -54,7 +58,8 @@ export function DashboardPage() {
     .filter((row) => row.vehicle.active && row.summary.isWaiting)
     .sort((a, b) => (a.summary.nextDueDate ?? '').localeCompare(b.summary.nextDueDate ?? ''));
   const defective = rows.filter((row) => row.summary.defects.length > 0);
-  const activeCount = vehicles.filter((vehicle) => vehicle.active).length;
+  const liveVehicles = vehicles.filter((vehicle) => !vehicle.archivedAt);
+  const activeCount = liveVehicles.filter((vehicle) => vehicle.active).length;
 
   const last7 = useMemo(() => {
     const days = eachDayKeys(addDaysKey(today, -6), today);
@@ -129,7 +134,7 @@ export function DashboardPage() {
     <>
       <PageHeader
         title="داشبورد پایش ناوگان"
-        subtitle={`وضعیت بازرسی ${toFaDigits(vehicles.length)} خودروی ثبت‌شده در سامانه`}
+        subtitle={`وضعیت بازرسی ${toFaDigits(liveVehicles.length)} خودروی ثبت‌شده در سامانه`}
         actions={
           <>
             {can('plate.view') ? (
@@ -175,7 +180,7 @@ export function DashboardPage() {
       <section className="grid-4" style={{ marginBottom: 16 }}>
         <StatCard
           label="کل خودروهای ناوگان"
-          value={vehicles.length}
+          value={liveVehicles.length}
           hint={`${toFaDigits(activeCount)} خودرو فعال`}
           icon="truck"
           tone="info"
