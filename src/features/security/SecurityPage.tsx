@@ -73,6 +73,7 @@ export function SecurityPage() {
   const [eventPage, setEventPage] = useState<SecurityEventPage>({ events: [], total: 0, page: 1, pageSize: 30 });
   const [eventPageNumber, setEventPageNumber] = useState(1);
   const [eventPageLoading, setEventPageLoading] = useState(false);
+  const [exportingEvents, setExportingEvents] = useState(false);
   const [eventPageRevision, setEventPageRevision] = useState(0);
   const [eventFilters, setEventFilters] = useState({ plate: '', direction: '', lineId: '', shiftId: '', xrayStatus: '', from: '', to: '', route: '' });
   const [gate, setGate] = useState({
@@ -281,29 +282,46 @@ export function SecurityPage() {
     }
   };
 
-  const exportEvents = () => {
-    exportToExcel(
-      'chapar-security-gate-events',
-      ['پلاک', 'نوع تردد', 'خط', 'شیفت', 'تقسیم‌بندی', 'مبدأ', 'مقصد', 'مسیر', 'ایکس‌ری', 'راننده', 'شرکت حمل', 'بار', 'زمان', 'توضیحات'],
-      eventPage.events.map((item) => [
-        item.plate,
-        item.direction === 'entry' ? 'ورود' : 'خروج',
-        data.lines.find((entry) => entry.id === item.lineId)?.name || '—',
-        data.shifts.find((entry) => entry.id === item.shiftId)?.name || '—',
-        item.division,
-        item.source,
-        item.destination,
-        item.route,
-        XRAY_LABELS[item.xrayStatus],
-        item.driverName,
-        item.carrier,
-        item.cargo,
-        formatDateTime(item.occurredAt),
-        item.notes,
-      ]),
-    );
-    logExport(`خروجی صفحه گزارش تردد حراست (${toFaDigits(eventPage.events.length)} از ${toFaDigits(eventPage.total)} رکورد)`);
-    notify('گزارش تردد صفحه جاری آماده شد.', 'ok');
+  const exportEvents = async () => {
+    setExportingEvents(true);
+    try {
+      const pageSize = 200;
+      const firstPage = await api.securityEvents({ ...eventFilters, page: 1, pageSize });
+      const events = [...firstPage.events];
+      const pageCount = Math.ceil(firstPage.total / firstPage.pageSize);
+      for (let page = 2; page <= pageCount; page += 1) {
+        const response = await api.securityEvents({ ...eventFilters, page, pageSize });
+        events.push(...response.events);
+      }
+
+      exportToExcel(
+        'chapar-security-gate-events',
+        ['پلاک', 'نوع تردد', 'خط', 'شیفت', 'تقسیم‌بندی', 'مبدأ', 'مقصد', 'مسیر', 'ایکس‌ری', 'راننده', 'شرکت حمل', 'بار', 'زمان', 'ثبت‌کننده', 'توضیحات'],
+        events.map((item) => [
+          item.plate,
+          item.direction === 'entry' ? 'ورود' : 'خروج',
+          data.lines.find((entry) => entry.id === item.lineId)?.name || '—',
+          data.shifts.find((entry) => entry.id === item.shiftId)?.name || '—',
+          item.division,
+          item.source,
+          item.destination,
+          item.route,
+          XRAY_LABELS[item.xrayStatus],
+          item.driverName,
+          item.carrier,
+          item.cargo,
+          formatDateTime(item.occurredAt),
+          item.createdByName,
+          item.notes,
+        ]),
+      );
+      logExport(`خروجی کامل گزارش تردد حراست (${toFaDigits(events.length)} از ${toFaDigits(firstPage.total)} رکورد)`);
+      notify('گزارش کامل تردد آماده شد.', 'ok');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'خروجی گزارش تردد انجام نشد.', 'danger');
+    } finally {
+      setExportingEvents(false);
+    }
   };
 
   const updateEventFilter = (key: keyof typeof eventFilters, value: string) => {
@@ -329,7 +347,7 @@ export function SecurityPage() {
       <PageHeader
         title="حراست و کنترل تردد"
         subtitle="ثبت ورود و خروج کامیون‌ها، پرونده پلاک، تخلفات و تاریخچه حفاظتی"
-        actions={<Button size="sm" icon="download" onClick={exportEvents}>گزارش تردد</Button>}
+        actions={<Button size="sm" icon="download" onClick={() => void exportEvents()} disabled={exportingEvents}>{exportingEvents ? 'در حال آماده‌سازی…' : 'گزارش تردد'}</Button>}
       />
 
       {loading ? <div className="notice"><Icon name="refresh" size={16} />در حال دریافت اطلاعات حراست…</div> : null}
