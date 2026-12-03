@@ -65,3 +65,30 @@ export async function healthCheck() {
   const rows = await query('SELECT 1 AS ok');
   return rows.length > 0;
 }
+
+
+/** اجرای چند تغییر به‌صورت اتمی؛ در خطا همه تغییرات برمی‌گردند. */
+export async function withTransaction(operation) {
+  const connection = await getPool().getConnection();
+  try {
+    await connection.beginTransaction();
+    const tx = {
+      query: async (sql, params = []) => {
+        const [rows] = await connection.execute(sql, params);
+        return rows;
+      },
+      run: async (sql, params = []) => {
+        const [result] = await connection.execute(sql, params);
+        return result;
+      },
+    };
+    const result = await operation(tx);
+    await connection.commit();
+    return result;
+  } catch (error) {
+    await connection.rollback().catch(() => undefined);
+    throw error;
+  } finally {
+    connection.release();
+  }
+}

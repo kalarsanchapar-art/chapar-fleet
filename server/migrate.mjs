@@ -26,8 +26,11 @@ const COLUMNS = [
   ['app_settings', 'seo_keywords', "VARCHAR(500) NOT NULL DEFAULT ''"],
   ['app_settings', 'canonical_url', "VARCHAR(512) NOT NULL DEFAULT 'https://chaparcheck.me/'"],
   ['app_settings', 'seo_image_url', "VARCHAR(1000) NOT NULL DEFAULT ''"],
-  // بایگانی خودرو: حذف فیزیکی نمی‌شود تا سوابق بازرسی از بین نرود.
+  // بایگانی خودرو و بازرسی: حذف فیزیکی نمی‌شود تا سوابق قبلی حفظ شوند.
   ['vehicles', 'archived_at', 'DATETIME NULL'],
+  ['inspections', 'deleted_at', 'DATETIME NULL'],
+  ['inspections', 'deleted_by_id', 'VARCHAR(64) NULL'],
+  ['inspections', 'deleted_by_name', 'VARCHAR(160) NULL'],
 ];
 
 function nowSql() {

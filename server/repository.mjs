@@ -1,4 +1,6 @@
-import { query, run } from './db.mjs';
+import crypto from 'node:crypto';
+import { query, run, withTransaction } from './db.mjs';
+import { verifyPassword } from './auth.mjs';
 import { ALL_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, ROLE_IDS, effectivePermissions } from './permissions.mjs';
 import { dateKeyInTehran, eligibility, inspectionResult } from './rules.mjs';
 
@@ -72,6 +74,9 @@ function mapInspection(row) {
     notes: row.notes || '',
     result: row.result,
     createdAt: toIso(row.created_at),
+    deletedAt: row.deleted_at ? toIso(row.deleted_at) : null,
+    deletedById: row.deleted_by_id || null,
+    deletedByName: row.deleted_by_name || null,
   };
 }
 
@@ -159,7 +164,7 @@ export async function getBootstrap() {
   const [vehicleRows, inspectionRows, userRows, logRows, permissionRows, settingsRows] =
     await Promise.all([
       query('SELECT * FROM vehicles ORDER BY created_at DESC'),
-      query(`SELECT * FROM inspections ORDER BY inspected_at DESC LIMIT ${INSPECTION_LIMIT}`),
+      query(`SELECT * FROM inspections WHERE deleted_at IS NULL ORDER BY inspected_at DESC LIMIT ${INSPECTION_LIMIT}`),
       query('SELECT * FROM users ORDER BY created_at ASC'),
       query(`SELECT * FROM activity_logs ORDER BY at DESC LIMIT ${LOG_LIMIT}`),
       query('SELECT role_id, permission FROM role_permissions'),
@@ -219,6 +224,11 @@ export async function findUserById(id) {
     fullName: rows[0].full_name,
     active: Boolean(rows[0].active),
   };
+}
+
+export async function verifyCurrentPassword(userId, password) {
+  const rows = await query('SELECT password_hash FROM users WHERE id = ? LIMIT 1', [String(userId || '')]);
+  return Boolean(rows[0] && verifyPassword(password, rows[0].password_hash));
 }
 
 export async function touchLogin(userId) {
@@ -356,7 +366,7 @@ export async function restoreVehicle(id, actor) {
 
 const STATUS_VALUES = ['ok', 'faulty', 'missing', 'na'];
 
-export async function createInspection(payload, actor) {
+export async function createInspection(payload, actor, { suppressActivityLog = false, auditReason = '' } = {}) {
   const vehicles = await query('SELECT * FROM vehicles WHERE id = ? LIMIT 1', [payload.vehicleId]);
   if (vehicles.length === 0) throw new Error('خودرو انتخاب نشده است.');
 
@@ -381,7 +391,7 @@ export async function createInspection(payload, actor) {
   }
 
   const historyRows = await query(
-    'SELECT inspected_at, camera, gps, fire_extinguisher, lights FROM inspections WHERE vehicle_id = ?',
+    'SELECT inspected_at, camera, gps, fire_extinguisher, lights FROM inspections WHERE vehicle_id = ? AND deleted_at IS NULL',
     [payload.vehicleId],
   );
   const history = historyRows.map((row) => ({
@@ -406,44 +416,61 @@ export async function createInspection(payload, actor) {
   const plateSnapshot = `${vehicle.plate_left} ${vehicle.plate_letter} ${vehicle.plate_right} — ایران ${vehicle.plate_region}`;
   const result = inspectionResult(payload);
 
-  await run(
-    `INSERT INTO inspections
-      (id, vehicle_id, plate_snapshot, driver_snapshot, camera, gps, fire_extinguisher, lights,
-       shift, recording_start, recording_end, inspected_at, inspector_id, inspector_name,
-       type, reason, notes, result, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [
+  const created = await withTransaction(async (tx) => {
+    await tx.run(
+      `INSERT INTO inspections
+        (id, vehicle_id, plate_snapshot, driver_snapshot, camera, gps, fire_extinguisher, lights,
+         shift, recording_start, recording_end, inspected_at, inspector_id, inspector_name,
+         type, reason, notes, result, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [
+        payload.id,
+        vehicle.id,
+        plateSnapshot,
+        vehicle.driver_name,
+        payload.camera,
+        'na',
+        payload.fireExtinguisher,
+        payload.lights,
+        payload.shift,
+        toSqlDate(payload.recordingStart),
+        toSqlDate(payload.recordingEnd),
+        toSqlDateTime(inspectedAt.toISOString()),
+        actor.id,
+        actor.fullName,
+        state.reasonRequired ? 'early' : 'regular',
+        reason,
+        payload.notes || '',
+        result,
+        toSqlDateTime(),
+      ],
+    );
+    const rows = await tx.query('SELECT * FROM inspections WHERE id = ? LIMIT 1', [payload.id]);
+    const inspection = mapInspection(rows[0]);
+    const auditText = String(auditReason || '').trim().slice(0, 2000);
+    if (auditText) {
+      await tx.run(
+        `INSERT INTO admin_audit_logs
+          (id, actor_id, actor_name, operation, entity_type, entity_id, before_data, after_data, reason, created_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`,
+        [crypto.randomUUID(), actor.id, actor.fullName, 'create', 'inspection', String(payload.id), null,
+          JSON.stringify(inspection), auditText, toSqlDateTime()],
+      );
+    }
+    return inspection;
+  });
+  if (!suppressActivityLog) {
+    await addLog(
+      actor,
+      'inspection.create',
+      `ثبت بازرسی ${state.reasonRequired ? 'فوق‌العاده' : 'دوره‌ای'} برای ${vehicle.driver_name} در شیفت ${
+        payload.shift
+      }${result === 'failed' ? ' — دارای تجهیز معیوب' : ' — همه تجهیزات سالم'}`,
+      'inspection',
       payload.id,
-      vehicle.id,
-      plateSnapshot,
-      vehicle.driver_name,
-      payload.camera,
-      'na',
-      payload.fireExtinguisher,
-      payload.lights,
-      payload.shift,
-      toSqlDate(payload.recordingStart),
-      toSqlDate(payload.recordingEnd),
-      toSqlDateTime(inspectedAt.toISOString()),
-      actor.id,
-      actor.fullName,
-      state.reasonRequired ? 'early' : 'regular',
-      reason,
-      payload.notes || '',
-      result,
-      toSqlDateTime(),
-    ],
-  );
-
-  await addLog(
-    actor,
-    'inspection.create',
-    `ثبت بازرسی ${state.reasonRequired ? 'فوق‌العاده' : 'دوره‌ای'} برای ${vehicle.driver_name} در شیفت ${
-      payload.shift
-    }${result === 'failed' ? ' — دارای تجهیز معیوب' : ' — همه تجهیزات سالم'}`,
-    'inspection',
-    payload.id,
-  );
+    );
+  }
+  return created;
 }
 
 /* ── کاربران، نقش‌ها و تنظیمات ─────────────────────────────── */

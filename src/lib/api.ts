@@ -4,6 +4,9 @@ import type {
   MailInbox,
   MailMessageDetail,
   MailStatus,
+  Inspection,
+  InspectionAuditPage,
+  InspectionPage,
   SecurityBootstrap,
   SecurityVehicle,
   SecurityViolation,
@@ -23,6 +26,7 @@ const BASE = configured ? configured.replace(/\/$/, '') : '/api';
 
 export interface DataResponse {
   data: Database;
+  isPrimaryAdmin?: boolean;
 }
 
 export interface LoginResponse extends DataResponse {
@@ -210,17 +214,50 @@ export const api = {
   data(): Promise<DataResponse> {
     return request<DataResponse>('/data');
   },
-  post(path: string, body: unknown): Promise<DataResponse> {
-    return request<DataResponse>(path, { method: 'POST', body: JSON.stringify(body) });
+  post<T = DataResponse>(path: string, body: unknown): Promise<T> {
+    return request<T>(path, { method: 'POST', body: JSON.stringify(body) });
   },
-  put(path: string, body: unknown): Promise<DataResponse> {
-    return request<DataResponse>(path, { method: 'PUT', body: JSON.stringify(body) });
+  put<T = DataResponse>(path: string, body: unknown): Promise<T> {
+    return request<T>(path, { method: 'PUT', body: JSON.stringify(body) });
   },
   patch(path: string, body: unknown): Promise<DataResponse> {
     return request<DataResponse>(path, { method: 'PATCH', body: JSON.stringify(body) });
   },
-  del(path: string): Promise<DataResponse> {
-    return request<DataResponse>(path, { method: 'DELETE' });
+  del<T = DataResponse>(path: string): Promise<T> {
+    return request<T>(path, { method: 'DELETE' });
+  },
+  managedInspections(filters: Record<string, string | number>): Promise<InspectionPage> {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => params.set(key, String(value)));
+    return request<InspectionPage>(`/admin/inspections?${params.toString()}`);
+  },
+  inspectionAudit(filters: Record<string, string | number>): Promise<InspectionAuditPage> {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => params.set(key, String(value)));
+    return request<InspectionAuditPage>(`/admin/inspection-audit?${params.toString()}`);
+  },
+  updateManagedInspection(
+    id: string,
+    inspection: Inspection,
+    reason: string,
+    currentPassword: string,
+  ): Promise<{ inspection: Inspection }> {
+    return request<{ inspection: Inspection }>(`/admin/inspections/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ inspection, reason, currentPassword }),
+    });
+  },
+  deleteManagedInspection(id: string, reason: string, currentPassword: string): Promise<{ inspection: Inspection }> {
+    return request<{ inspection: Inspection }>(`/admin/inspections/${encodeURIComponent(id)}/delete`, {
+      method: 'POST',
+      body: JSON.stringify({ reason, currentPassword }),
+    });
+  },
+  restoreManagedInspection(id: string, reason: string, currentPassword: string): Promise<{ inspection: Inspection }> {
+    return request<{ inspection: Inspection }>(`/admin/inspections/${encodeURIComponent(id)}/restore`, {
+      method: 'POST',
+      body: JSON.stringify({ reason, currentPassword }),
+    });
   },
   log(description: string): Promise<{ ok: boolean }> {
     return request<{ ok: boolean }>('/logs', {

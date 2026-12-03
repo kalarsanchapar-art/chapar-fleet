@@ -9,7 +9,7 @@ import { query } from './db.mjs';
 export const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || '/app/uploads');
 const BACKUP_DIR = path.join(UPLOAD_DIR, 'backups');
 const TABLES = [
-  ['users', 'id'], ['vehicles', 'id'], ['inspections', 'id'], ['activity_logs', 'id'],
+  ['users', 'id'], ['vehicles', 'id'], ['inspections', 'id'], ['activity_logs', 'id'], ['admin_audit_logs', 'id'],
   ['role_permissions', 'role_id, permission'], ['app_settings', 'id'], ['mail_accounts', 'user_id'],
   ['security_lines', 'id'], ['security_shifts', 'id'], ['security_gate_events', 'id'],
   ['security_violations', 'id'], ['internal_notifications', 'id'], ['vehicle_photos', 'id'],

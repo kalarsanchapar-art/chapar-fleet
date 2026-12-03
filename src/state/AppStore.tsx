@@ -69,6 +69,11 @@ export interface NewInspectionInput {
   notes: string;
 }
 
+export interface PrimaryInspectionAuditInput {
+  currentPassword: string;
+  auditReason: string;
+}
+
 export interface NewUserInput {
   fullName: string;
   username: string;
@@ -115,6 +120,8 @@ interface AppContextValue {
   settings: AppSettings;
   updateSettings: (patch: Partial<AppSettings>) => MutationResult;
   serverMode: boolean;
+  isPrimaryAdmin: boolean;
+  refreshData: () => Promise<void>;
   /** وضعیت صندوق ایمیل سازمانی (اوت‌لوک) و شمار پیام‌های خوانده‌نشده */
   mail: MailStatus;
   refreshMail: () => Promise<void>;
@@ -124,7 +131,7 @@ interface AppContextValue {
   updateVehicle: (id: string, input: NewVehicleInput) => MutationResult;
   archiveVehicle: (id: string) => MutationResult;
   restoreVehicle: (id: string) => MutationResult;
-  addInspection: (input: NewInspectionInput) => InspectionResult;
+  addInspection: (input: NewInspectionInput, audit?: PrimaryInspectionAuditInput) => Promise<InspectionResult>;
   addUser: (input: NewUserInput) => MutationResult;
   updateUser: (id: string, input: NewUserInput) => MutationResult;
   toggleUserActive: (id: string) => MutationResult;
@@ -169,6 +176,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [bootState, setBootState] = useState<'checking' | 'ready' | 'error'>('checking');
   const [bootMessage, setBootMessage] = useState('');
   const [bootAttempt, setBootAttempt] = useState(0);
+  const [isPrimaryAdmin, setIsPrimaryAdmin] = useState(false);
   const [mail, setMail] = useState<MailStatus>({
     configured: false,
     connected: false,
@@ -247,6 +255,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const payload = await apiClient.api.data();
           if (cancelled) return;
           setDb(payload.data);
+          setIsPrimaryAdmin(Boolean(payload.isPrimaryAdmin));
           setSession({ userId: storedUserId, at: new Date().toISOString() });
         } catch {
           apiClient.clearToken();
@@ -269,10 +278,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       const payload = await apiClient.api.data();
       setDb(payload.data);
+      setIsPrimaryAdmin(Boolean(payload.isPrimaryAdmin));
     } catch {
       /* اتصال موقتاً قطع است؛ داده‌های فعلی حفظ می‌شود */
     }
   }, []);
+
+  const refreshData = useCallback(async () => {
+    if (dataSource !== 'server' || !apiClient.getToken()) return;
+    const payload = await apiClient.api.data();
+    setDb(payload.data);
+    setIsPrimaryAdmin(Boolean(payload.isPrimaryAdmin));
+  }, [dataSource]);
 
   /** وضعیت صندوق ایمیل را از سرور می‌خواند (برای نشان کنار منو). */
   const refreshMail = useCallback(async () => {
@@ -446,6 +463,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const payload = await apiClient.api.login(cleanIdentifier, password);
           apiClient.setToken(payload.token, payload.user.id);
           setDb(payload.data);
+          setIsPrimaryAdmin(Boolean(payload.isPrimaryAdmin));
           setSession({ userId: payload.user.id, at: new Date().toISOString() });
           return { ok: true };
         } catch (error) {
@@ -468,6 +486,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return { ok: false, message: 'حساب کاربری شما غیرفعال است؛ با مدیر سامانه تماس بگیرید.' };
       }
       const at = new Date().toISOString();
+      setIsPrimaryAdmin(false);
       setSession({ userId: user.id, at });
       setDb((prev) => ({
         ...prev,
@@ -493,6 +512,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }));
     }
     if (dataSource === 'server') apiClient.clearToken();
+    setIsPrimaryAdmin(false);
     setSession(null);
   }, [currentUser, dataSource]);
 
@@ -638,7 +658,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const addInspection = useCallback(
-    (input: NewInspectionInput): InspectionResult => {
+    async (input: NewInspectionInput, audit?: PrimaryInspectionAuditInput): Promise<InspectionResult> => {
       if (!currentUser) return { ok: false, message: 'ابتدا وارد سامانه شوید.' };
       if (!can('inspections.create')) {
         return { ok: false, message: 'شما مجوز ثبت بازرسی را ندارید.' };
@@ -697,21 +717,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
         createdAt: new Date().toISOString(),
       };
 
-      syncSave(() =>
-        apiClient.api.post('/inspections', {
-          id: inspection.id,
-          vehicleId: inspection.vehicleId,
-          camera: inspection.camera,
-          fireExtinguisher: inspection.fireExtinguisher,
-          lights: inspection.lights,
-          shift: inspection.shift,
-          recordingStart: inspection.recordingStart,
-          recordingEnd: inspection.recordingEnd,
-          inspectedAt: inspection.inspectedAt,
-          reason: inspection.reason,
-          notes: inspection.notes,
-        }),
-      );
+      if (dataSource === 'server') {
+        try {
+          const response = await apiClient.api.post<apiClient.DataResponse & { inspection?: Inspection }>(
+            '/inspections',
+            {
+              id: inspection.id,
+              vehicleId: inspection.vehicleId,
+              camera: inspection.camera,
+              fireExtinguisher: inspection.fireExtinguisher,
+              lights: inspection.lights,
+              shift: inspection.shift,
+              recordingStart: inspection.recordingStart,
+              recordingEnd: inspection.recordingEnd,
+              inspectedAt: inspection.inspectedAt,
+              reason: inspection.reason,
+              notes: inspection.notes,
+              ...(audit ?? {}),
+            },
+          );
+          setDb(response.data);
+          setIsPrimaryAdmin(Boolean(response.isPrimaryAdmin));
+          return { ok: true, inspection: response.inspection ?? inspection };
+        } catch (error) {
+          return { ok: false, message: error instanceof Error ? error.message : 'ثبت بازرسی انجام نشد.' };
+        }
+      }
 
       const defectLabels = equipmentDefects(inspection).length;
       setDb((prev) => ({
@@ -730,10 +761,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ...prev.logs,
         ],
       }));
-
       return { ok: true, inspection };
     },
-    [currentUser, can, db.vehicles, db.inspections, today],
+    [currentUser, can, db.vehicles, db.inspections, today, dataSource],
   );
 
   const addUser = useCallback(
@@ -960,6 +990,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       archiveVehicle,
       restoreVehicle,
       serverMode: dataSource === 'server',
+      isPrimaryAdmin,
+      refreshData,
       mail,
       refreshMail,
       vehicles: db.vehicles,
@@ -1015,6 +1047,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       archiveVehicle,
       restoreVehicle,
       dataSource,
+      isPrimaryAdmin,
+      refreshData,
       mail,
       refreshMail,
     ],

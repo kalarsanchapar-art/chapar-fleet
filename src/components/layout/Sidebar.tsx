@@ -14,6 +14,7 @@ interface NavItem {
   permission?: Permission;
   showWaiting?: boolean;
   showMail?: boolean;
+  primaryAdminOnly?: boolean;
 }
 
 interface NavGroup {
@@ -48,13 +49,14 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/admin/roles', label: 'نقش‌ها و دسترسی‌ها', icon: 'shield', permission: 'admin.roles' },
       { to: '/admin/logs', label: 'گزارش فعالیت‌ها', icon: 'list', permission: 'admin.logs' },
       { to: '/admin/settings', label: 'تنظیمات سامانه', icon: 'settings', permission: 'admin.settings' },
-      { to: '/admin/backups', label: 'پشتیبان‌گیری', icon: 'download', permission: 'admin.backup' },
+      { to: '/admin/backups', label: 'پشتیبان‌گیری', icon: 'download', permission: 'admin.backup', primaryAdminOnly: true },
+      { to: '/admin/confidential-inspections', label: 'سوابق مدیریتی محرمانه', icon: 'shield', primaryAdminOnly: true },
     ],
   },
 ];
 
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { can, vehicles, inspections, today, settings, mail } = useApp();
+  const { can, vehicles, inspections, today, settings, mail, isPrimaryAdmin } = useApp();
   const location = useLocation();
 
   const waitingCount = useMemo(
@@ -89,7 +91,9 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
 
       <nav className="sidebar__nav" aria-label="منوی اصلی">
         {NAV_GROUPS.map((group) => {
-          const visible = group.items.filter((item) => !item.permission || can(item.permission));
+          const visible = group.items.filter(
+            (item) => (!item.permission || can(item.permission)) && (!item.primaryAdminOnly || isPrimaryAdmin),
+          );
           if (visible.length === 0) return null;
           return (
             <div className="sidebar__group" key={group.title}>

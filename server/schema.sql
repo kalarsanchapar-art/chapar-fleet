@@ -60,9 +60,13 @@ CREATE TABLE IF NOT EXISTS inspections (
   notes TEXT NULL,
   result VARCHAR(16) NOT NULL DEFAULT 'passed',
   created_at DATETIME NOT NULL,
+  deleted_at DATETIME NULL,
+  deleted_by_id VARCHAR(64) NULL,
+  deleted_by_name VARCHAR(160) NULL,
   PRIMARY KEY (id),
   KEY idx_inspections_vehicle (vehicle_id, inspected_at),
   KEY idx_inspections_date (inspected_at),
+  KEY idx_inspections_deleted (deleted_at, inspected_at),
   CONSTRAINT fk_inspections_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicles (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -78,6 +82,23 @@ CREATE TABLE IF NOT EXISTS activity_logs (
   PRIMARY KEY (id),
   KEY idx_logs_at (at),
   KEY idx_logs_action (action)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS admin_audit_logs (
+  id VARCHAR(64) NOT NULL,
+  actor_id VARCHAR(64) NOT NULL,
+  actor_name VARCHAR(160) NOT NULL,
+  operation VARCHAR(16) NOT NULL,
+  entity_type VARCHAR(32) NOT NULL,
+  entity_id VARCHAR(64) NOT NULL,
+  before_data LONGTEXT NULL,
+  after_data LONGTEXT NULL,
+  reason TEXT NOT NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_admin_audit_time (created_at),
+  KEY idx_admin_audit_actor (actor_id, created_at),
+  KEY idx_admin_audit_entity (entity_type, entity_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS role_permissions (

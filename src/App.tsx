@@ -20,6 +20,8 @@ import { ActivityLogsPage } from './features/admin/ActivityLogsPage';
 import { SettingsPage } from './features/admin/SettingsPage';
 import { SecurityPage } from './features/security/SecurityPage';
 import { BackupsPage } from './features/admin/BackupsPage';
+import { ConfidentialInspectionsPage } from './features/admin/ConfidentialInspectionsPage';
+import { RequirePrimaryAdmin } from './components/guards/RequirePrimaryAdmin';
 import { useApp } from './state/AppStore';
 
 function HomeRoute() {
@@ -118,8 +120,18 @@ export default function App() {
               path="admin/backups"
               element={
                 <RequirePermission permission="admin.backup">
-                  <BackupsPage />
+                  <RequirePrimaryAdmin>
+                    <BackupsPage />
+                  </RequirePrimaryAdmin>
                 </RequirePermission>
+              }
+            />
+            <Route
+              path="admin/confidential-inspections"
+              element={
+                <RequirePrimaryAdmin>
+                  <ConfidentialInspectionsPage />
+                </RequirePrimaryAdmin>
               }
             />
             <Route

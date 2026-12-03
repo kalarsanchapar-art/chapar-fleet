@@ -18,6 +18,7 @@ import * as mail from './mail.mjs';
 import { databaseHint, ensureSchema } from './migrate.mjs';
 import { ROLE_IDS } from './permissions.mjs';
 import * as securityRepo from './security-repository.mjs';
+import * as adminManagement from './admin-management.mjs';
 import { UPLOAD_DIR, backupArchive, backupExists, createBackup, listBackups } from './backups.mjs';
 import {
   assertSecureConfig,
@@ -33,6 +34,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.PORT || 4000);
+const PRIMARY_ADMIN_ID = String(process.env.PRIMARY_ADMIN_ID || 'usr-admin').trim();
 
 assertSecureConfig();
 
@@ -92,7 +94,7 @@ const replyWithData = async (res, extra = {}, actor = null) => {
   const permissions = actor ? await repo.permissionsForRole(actor.roleId) : [];
   const restricted = actor && !permissions.includes('vehicles.view');
   const data = restricted ? await repo.getGuardBootstrap(actor.id) : await repo.getBootstrap();
-  res.json({ data, ...extra });
+  res.json({ data, isPrimaryAdmin: Boolean(actor && actor.id === PRIMARY_ADMIN_ID && actor.roleId === 'admin'), ...extra });
 };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -109,6 +111,12 @@ const loginLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 40,
   message: 'تعداد تلاش‌های ورود زیاد است؛ چند دقیقه بعد دوباره تلاش کنید.',
+});
+
+const sensitiveActionLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 12,
+  message: 'تعداد تلاش‌های عملیات حساس زیاد است؛ چند دقیقه بعد دوباره تلاش کنید.',
 });
 
 const loginGuard = createLoginGuard();
@@ -177,6 +185,64 @@ function requireAnyPermission(...required) {
       next(error);
     }
   };
+}
+
+function requirePrimaryAdmin(req, res, next) {
+  if (req.actor.id !== PRIMARY_ADMIN_ID || req.actor.roleId !== 'admin') {
+    fail(res, 'این بخش محرمانه فقط برای مدیر اصلی سامانه در دسترس است.', 403);
+    return;
+  }
+  next();
+}
+
+function requireSensitiveAction(reasonField = 'reason') {
+  return async (req, res, next) => {
+    try {
+      const reason = sanitizeText(req.body?.[reasonField], 2000);
+      const password = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword.slice(0, 128) : '';
+      if (reason.length < 3) {
+        fail(res, 'برای عملیات حساس دلیل روشن و معتبر وارد کنید.');
+        return;
+      }
+      if (!password || !(await repo.verifyCurrentPassword(req.actor.id, password))) {
+        fail(res, 'گذرواژه فعلی درست نیست؛ عملیات انجام نشد.', 403);
+        return;
+      }
+      req.auditReason = reason;
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+async function requirePrimaryAdminCreateReauth(req, res, next) {
+  if (req.actor.id !== PRIMARY_ADMIN_ID) {
+    next();
+    return;
+  }
+  sensitiveActionLimiter(req, res, async () => {
+    if (req.actor.roleId !== 'admin') {
+      fail(res, 'حساب مدیر اصلی باید نقش مدیر سامانه داشته باشد.', 403);
+      return;
+    }
+    try {
+      const reason = sanitizeText(req.body?.auditReason, 2000);
+      const password = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword.slice(0, 128) : '';
+      if (reason.length < 3) {
+        fail(res, 'برای ثبت مدیریتی بازرسی، دلیل روشن و معتبر وارد کنید.');
+        return;
+      }
+      if (!password || !(await repo.verifyCurrentPassword(req.actor.id, password))) {
+        fail(res, 'گذرواژه فعلی درست نیست؛ عملیات انجام نشد.', 403);
+        return;
+      }
+      req.auditReason = reason;
+      next();
+    } catch (error) {
+      next(error);
+    }
+  });
 }
 
 /* ── سلامت سرویس ────────────────────────────────────────────── */
@@ -437,10 +503,76 @@ app.post(
   '/api/inspections',
   authenticate,
   requirePermission('inspections.create'),
+  requirePrimaryAdminCreateReauth,
   route(async (req, res) => {
     if (!req.body.id || !req.body.vehicleId) throw new Error('اطلاعات بازرسی کامل نیست.');
-    await repo.createInspection(req.body, req.actor);
-    await replyWithData(res);
+    const isPrimary = req.actor.id === PRIMARY_ADMIN_ID;
+    const inspection = await repo.createInspection(req.body, req.actor, {
+      suppressActivityLog: isPrimary,
+      auditReason: isPrimary ? req.auditReason : '',
+    });
+    await replyWithData(res, { inspection }, req.actor);
+  }),
+);
+
+app.get(
+  '/api/admin/inspections',
+  authenticate,
+  requirePrimaryAdmin,
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(await adminManagement.listManagedInspections(req.query));
+  }),
+);
+
+app.get(
+  '/api/admin/inspection-audit',
+  authenticate,
+  requirePrimaryAdmin,
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(await adminManagement.listInspectionAudit(req.query));
+  }),
+);
+
+app.put(
+  '/api/admin/inspections/:id',
+  authenticate,
+  requirePrimaryAdmin,
+  sensitiveActionLimiter,
+  requireSensitiveAction(),
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const inspection = await adminManagement.updateManagedInspection(
+      req.params.id, req.body?.inspection, req.actor, req.auditReason,
+    );
+    res.json({ inspection });
+  }),
+);
+
+app.post(
+  '/api/admin/inspections/:id/delete',
+  authenticate,
+  requirePrimaryAdmin,
+  sensitiveActionLimiter,
+  requireSensitiveAction(),
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const inspection = await adminManagement.softDeleteInspection(req.params.id, req.actor, req.auditReason);
+    res.json({ inspection });
+  }),
+);
+
+app.post(
+  '/api/admin/inspections/:id/restore',
+  authenticate,
+  requirePrimaryAdmin,
+  sensitiveActionLimiter,
+  requireSensitiveAction(),
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const inspection = await adminManagement.restoreInspection(req.params.id, req.actor, req.auditReason);
+    res.json({ inspection });
   }),
 );
 
@@ -483,6 +615,10 @@ app.put(
   requirePermission('admin.users'),
   route(async (req, res) => {
     const payload = validateUserPayload(req.body || {}, { requirePassword: false });
+    if (req.params.id === PRIMARY_ADMIN_ID && (payload.roleId !== 'admin' || !payload.active)) {
+      fail(res, 'نقش و وضعیت حساب مدیر اصلی را نمی‌توان تغییر داد.', 403);
+      return;
+    }
     const passwordHash = payload.password ? hashPassword(payload.password) : null;
     await repo.updateUserRecord(req.params.id, payload, passwordHash, req.actor);
     await replyWithData(res);
@@ -494,6 +630,10 @@ app.patch(
   authenticate,
   requirePermission('admin.users'),
   route(async (req, res) => {
+    if (req.params.id === PRIMARY_ADMIN_ID && !req.body?.active) {
+      fail(res, 'حساب مدیر اصلی را نمی‌توان غیرفعال کرد.', 403);
+      return;
+    }
     await repo.setUserActive(req.params.id, Boolean(req.body?.active), req.actor);
     await replyWithData(res);
   }),
@@ -690,6 +830,7 @@ app.get(
   '/api/admin/backups',
   authenticate,
   requirePermission('admin.backup'),
+  requirePrimaryAdmin,
   route(async (_req, res) => {
     res.json({ backups: await listBackups() });
   }),
@@ -699,6 +840,7 @@ app.post(
   '/api/admin/backups',
   authenticate,
   requirePermission('admin.backup'),
+  requirePrimaryAdmin,
   route(async (req, res) => {
     const backup = await createBackup();
     await repo.addLog(req.actor, 'backup.create', `ساخت نسخه پشتیبان دیتابیس و تصاویر (${backup.id})`, 'backup', backup.id);
@@ -710,6 +852,7 @@ app.get(
   '/api/admin/backups/:id/download',
   authenticate,
   requirePermission('admin.backup'),
+  requirePrimaryAdmin,
   route(async (req, res) => {
     if (!(await backupExists(req.params.id))) {
       fail(res, 'نسخه پشتیبان یافت نشد.', 404);

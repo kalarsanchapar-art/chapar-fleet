@@ -82,7 +82,7 @@ export type InspectionType = 'regular' | 'early';
 
 export type InspectionResult = 'passed' | 'failed';
 
-/** An inspection is append-only: records are never edited or deleted. */
+/** Inspection records remain stored permanently; confidential administration uses soft deletion. */
 export interface Inspection {
   id: string;
   vehicleId: string;
@@ -106,6 +106,39 @@ export interface Inspection {
   notes: string;
   result: InspectionResult;
   createdAt: string;
+  deletedAt?: string | null;
+  deletedById?: string | null;
+  deletedByName?: string | null;
+}
+
+export type InspectionAuditOperation = 'create' | 'edit' | 'delete' | 'restore';
+
+export interface InspectionAuditEntry {
+  id: string;
+  actorId: string;
+  actorName: string;
+  operation: InspectionAuditOperation;
+  entityType: 'inspection';
+  entityId: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  reason: string;
+  at: string;
+}
+
+export interface InspectionPage {
+  inspections: Inspection[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface InspectionAuditPage {
+  entries: InspectionAuditEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+  users: Array<{ id: string; name: string }>;
 }
 
 export type ActivityAction =

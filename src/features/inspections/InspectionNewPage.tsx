@@ -42,7 +42,7 @@ interface FormState {
 }
 
 export function InspectionNewPage() {
-  const { vehicles, currentUser, today, addInspection, notify, eligibilityFor, summaryFor, can } = useApp();
+  const { vehicles, currentUser, today, addInspection, notify, eligibilityFor, summaryFor, can, isPrimaryAdmin } = useApp();
   const [params] = useSearchParams();
   const preselected = params.get('vehicle');
 
@@ -50,6 +50,9 @@ export function InspectionNewPage() {
   const [selectedId, setSelectedId] = useState<string | null>(preselected);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [done, setDone] = useState<Inspection | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [auditReason, setAuditReason] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const [form, setForm] = useState<FormState>({
     camera: 'ok',
@@ -88,6 +91,8 @@ export function InspectionNewPage() {
     setSelectedId(null);
     setQuery('');
     setErrors({});
+    setCurrentPassword('');
+    setAuditReason('');
     setForm({
       camera: 'ok',
       fireExtinguisher: 'ok',
@@ -101,7 +106,7 @@ export function InspectionNewPage() {
     });
   };
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     const nextErrors: Record<string, string> = {};
 
@@ -115,6 +120,8 @@ export function InspectionNewPage() {
     if (eligibility?.reasonRequired && !form.reason.trim()) {
       nextErrors.reason = 'برای بازرسی پیش از موعد یا بازرسی فوق‌العاده، ذکر دلیل الزامی است.';
     }
+    if (isPrimaryAdmin && !auditReason.trim()) nextErrors.auditReason = 'دلیل ثبت مدیریتی الزامی است.';
+    if (isPrimaryAdmin && !currentPassword) nextErrors.currentPassword = 'برای تأیید هویت، گذرواژه فعلی را وارد کنید.';
 
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0 || !selectedVehicle) {
@@ -122,18 +129,23 @@ export function InspectionNewPage() {
       return;
     }
 
-    const result = addInspection({
-      vehicleId: selectedVehicle.id,
-      camera: form.camera,
-      fireExtinguisher: form.fireExtinguisher,
-      lights: form.lights,
-      shift: form.shift,
-      recordingStart: form.recordingStart,
-      recordingEnd: form.recordingEnd,
-      inspectedAt: isoFromDateTimeLocal(form.inspectedAt),
-      reason: form.reason,
-      notes: form.notes,
-    });
+    setSaving(true);
+    const result = await addInspection(
+      {
+        vehicleId: selectedVehicle.id,
+        camera: form.camera,
+        fireExtinguisher: form.fireExtinguisher,
+        lights: form.lights,
+        shift: form.shift,
+        recordingStart: form.recordingStart,
+        recordingEnd: form.recordingEnd,
+        inspectedAt: isoFromDateTimeLocal(form.inspectedAt),
+        reason: form.reason,
+        notes: form.notes,
+      },
+      isPrimaryAdmin ? { currentPassword, auditReason } : undefined,
+    );
+    setSaving(false);
 
     if (!result.ok || !result.inspection) {
       notify(result.message ?? 'ثبت بازرسی انجام نشد.', 'danger');
@@ -482,6 +494,37 @@ export function InspectionNewPage() {
               </div>
             </div>
 
+            {isPrimaryAdmin ? (
+              <div className="inspection-form__section">
+                <div className="inspection-form__legend">
+                  <span className="inspection-form__legend-num">۷</span>
+                  ثبت مدیریتی محرمانه
+                </div>
+                <div className="notice notice--warn mb-14">
+                  ثبت این بازرسی در تاریخچه محرمانه ثبت می‌شود؛ برای تأیید دوباره هویت، گذرواژه فعلی و دلیل مدیریتی لازم است.
+                </div>
+                <div className="form-grid">
+                  <Field label="دلیل ثبت مدیریتی" required error={errors.auditReason} className="span-2">
+                    <Textarea
+                      value={auditReason}
+                      onChange={(event) => setAuditReason(event.target.value)}
+                      placeholder="علت ثبت این بازرسی از سوی مدیر اصلی"
+                      invalid={Boolean(errors.auditReason)}
+                    />
+                  </Field>
+                  <Field label="گذرواژه فعلی مدیر اصلی" required error={errors.currentPassword}>
+                    <Input
+                      type="password"
+                      autoComplete="current-password"
+                      value={currentPassword}
+                      onChange={(event) => setCurrentPassword(event.target.value)}
+                      invalid={Boolean(errors.currentPassword)}
+                    />
+                  </Field>
+                </div>
+              </div>
+            ) : null}
+
             <div className="modal__foot" style={{ borderRadius: '0 0 var(--radius) var(--radius)' }}>
               <Link to="/" className="btn btn--ghost">
                 انصراف
@@ -490,9 +533,9 @@ export function InspectionNewPage() {
                 type="submit"
                 variant="primary"
                 icon="check"
-                disabled={disabledSubmit || !can('inspections.create')}
+                disabled={disabledSubmit || !can('inspections.create') || saving}
               >
-                {eligibility?.reasonRequired ? 'ثبت بازرسی فوق‌العاده' : 'ثبت بازرسی دوره‌ای'}
+                {saving ? 'در حال ثبت…' : eligibility?.reasonRequired ? 'ثبت بازرسی فوق‌العاده' : 'ثبت بازرسی دوره‌ای'}
               </Button>
             </div>
           </div>
