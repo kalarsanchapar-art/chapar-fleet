@@ -64,8 +64,8 @@ export function verifyToken(token) {
 }
 
 /** وضعیت امضاشده برای جریان اتصال اوت‌لوک (محافظت در برابر CSRF). */
-export function signOAuthState(userId) {
-  return jwt.sign({ sub: userId, purpose: 'mail-oauth' }, SECRET, {
+export function signOAuthState(userId, origin = '') {
+  return jwt.sign({ sub: userId, purpose: 'mail-oauth', origin: String(origin || '') }, SECRET, {
     algorithm: ALGORITHM,
     expiresIn: '10m',
     issuer: ISSUER,
@@ -80,9 +80,9 @@ export function verifyOAuthState(state) {
       issuer: ISSUER,
       audience: STATE_AUDIENCE,
     });
-    if (payload.purpose !== 'mail-oauth' || !payload.sub) return '';
-    return String(payload.sub);
+    if (payload.purpose !== 'mail-oauth' || !payload.sub) return null;
+    return { userId: String(payload.sub), origin: String(payload.origin || '') };
   } catch {
-    return '';
+    return null;
   }
 }

@@ -14,15 +14,59 @@ import { toFaDigits } from '../../lib/digits';
 
 /* ─────────────────────────────────────────────────────────────
    صندوق ایمیل سازمانی (اوت‌لوک)
-   اتصال با حساب مایکروسافت انجام می‌شود؛ گذرواژه ایمیل هرگز در
-   سایت گرفته نمی‌شود و پیام‌ها فقط خواندنی هستند.
+   اتصال با OAuth مایکروسافت انجام می‌شود؛ گذرواژه ایمیل هرگز در
+   سایت گرفته نمی‌شود. هر کاربر صندوق ایمیل خودش را می‌بیند.
    ───────────────────────────────────────────────────────────── */
 
 const PAGE_SIZE = 20;
 
+/** ترجمه خطاهای رایج مایکروسافت به راهنمای فارسی */
+const HINTS: Record<string, string> = {
+  AADSTS50011:
+    'آدرس Redirect URI در پرتال Azure با آدرس این سرور یکی نیست؛ دقیقاً همان آدرسی که پایین نوشته شده را در بخش Authentication ← Redirect URI (Web) بگذارید.',
+  AADSTS700016:
+    'Client ID در فایل .env با اپلیکیشن Azure نمی‌خواند؛ مقدار Application (client) ID را از پرتال کپی کنید.',
+  AADSTS7000215:
+    'Client secret نادرست است؛ در Azure ← Certificates & secrets یک secret جدید بسازید و در .env بگذارید.',
+  AADSTS7000222: 'Client secret منقضی شده است؛ در Azure یک secret جدید بسازید.',
+  AADSTS65001:
+    'اپلیکیشن اجازه Mail.Read ندارد؛ در API permissions روی Grant admin consent بزنید.',
+  AADSTS50194:
+    'اپلیکیشن تک‌مستأجری است ولی MICROSOFT_TENANT_ID روی common است؛ شناسه مستأجر را بگذارید.',
+  AADSTS9002325:
+    'نوع Redirect URI باید Web باشد (نه SPA یا Public client)؛ در Azure اصلاح کنید.',
+  AADSTS50020:
+    'این حساب مایکروسافتی برای این اپلیکیشن مجاز نیست؛ نوع Supported account types را بررسی کنید.',
+  access_denied: 'اجازه دسترسی داده نشد؛ در صفحه مایکروسافت باید روی «Accept/قبول» بزنید.',
+  invalid_client: 'Client ID یا Client secret نادرست است؛ مقادیر .env را بررسی کنید.',
+};
+
+const SETUP_STEPS: { title: string; text: string }[] = [
+  {
+    title: 'ساخت اپلیکیشن در Azure',
+    text: 'به portal.azure.com بروید ← Microsoft Entra ID ← App registrations ← New registration. در Supported account types گزینه «Accounts in any organizational directory and personal Microsoft accounts» را بزنید (برای حساب کاری شرکت، تک‌مستأجری هم کافی است).',
+  },
+  {
+    title: 'ثبت آدرس بازگشت (Redirect URI)',
+    text: 'در بخش Authentication، پلتفرم Web را انتخاب کنید و آدرسی که پایین نوشته شده را دقیقاً همان‌جا بگذارید. یک حرف کم یا زیاد باعث خطای AADSTS50011 می‌شود.',
+  },
+  {
+    title: 'دسترسی خواندن ایمیل',
+    text: 'در API permissions ← Add a permission ← Microsoft Graph ← Delegated permissions، هر دو دسترسی Mail.Read و User.Read را اضافه کنید و بعد Grant admin consent بزنید.',
+  },
+  {
+    title: 'ساخت Client secret',
+    text: 'در Certificates & secrets ← New client secret یک secret بسازید و «Value» را (نه Secret ID را) کپی کنید؛ این مقدار فقط یک‌بار نشان داده می‌شود.',
+  },
+  {
+    title: 'گذاشتن مقادیر در .env و اجرای دوباره سرور',
+    text: 'MICROSOFT_CLIENT_ID، MICROSOFT_CLIENT_SECRET، MICROSOFT_REDIRECT_URI و MICROSOFT_TENANT_ID را در فایل .env بگذارید و سرور را با «npm run server» دوباره اجرا کنید. بعد این صفحه را به‌روزرسانی کنید.',
+  },
+];
+
 export function MailPage() {
   const { serverMode, notify, refreshMail } = useApp();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [status, setStatus] = useState<MailStatus | null>(null);
   const [messages, setMessages] = useState<MailMessage[]>([]);
   const [selected, setSelected] = useState<MailMessageDetail | null>(null);
@@ -30,10 +74,11 @@ export function MailPage() {
   const [error, setError] = useState('');
 
   const connected = Boolean(status?.connected);
+  const configured = Boolean(status?.configured);
 
   const load = useCallback(async () => {
     if (!serverMode) {
-      setStatus({ configured: false, connected: false, accountEmail: '', unreadCount: 0 });
+      setStatus(null);
       return;
     }
 
@@ -69,24 +114,35 @@ export function MailPage() {
     void load();
   }, [load]);
 
+  /* پیام بازگشت از صفحه ورود مایکروسافت */
   useEffect(() => {
-    const result = searchParams.get('mail');
+    const result = params.get('mail');
     if (!result) return;
 
-    if (result === 'connected') notify('صندوق ایمیل سازمانی به اوت‌لوک متصل شد.', 'ok');
-    else if (result === 'denied') notify('اتصال ایمیل لغو شد؛ اجازه دسترسی داده نشد.', 'warn');
-    else notify('اتصال ایمیل انجام نشد؛ دوباره تلاش کنید.', 'danger');
+    const code = params.get('code') || '';
+    const hint = HINTS[code] || '';
 
-    const next = new URLSearchParams(searchParams);
+    if (result === 'connected') {
+      notify('صندوق ایمیل سازمانی به اوت‌لوک متصل شد.', 'ok');
+    } else if (result === 'denied') {
+      notify(hint || 'اجازه دسترسی داده نشد؛ دوباره تلاش کنید و روی «قبول» بزنید.', 'warn');
+    } else {
+      notify(hint || 'اتصال ایمیل انجام نشد؛ راهنمای پایین صفحه را بررسی کنید.', 'danger');
+    }
+
+    const next = new URLSearchParams(params);
     next.delete('mail');
+    next.delete('code');
     setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams, notify]);
+
+    void load();
+  }, [params, setSearchParams, notify, load]);
 
   const connect = async () => {
     setBusy(true);
     setError('');
     try {
-      const { url } = await apiClient.api.mailAuthUrl();
+      const { url } = await apiClient.api.mailAuthUrl(window.location.origin);
       /* مرورگر به صفحه ورود مایکروسافت می‌رود و بعد به همین صفحه برمی‌گردد */
       window.location.href = url;
     } catch (issue) {
@@ -135,7 +191,92 @@ export function MailPage() {
     }
   };
 
+  const copyRedirect = async () => {
+    const value = status?.redirectUri || '';
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      notify('آدرس Redirect URI کپی شد.', 'ok');
+    } catch {
+      notify('کپی نشد؛ آدرس را دستی انتخاب و کپی کنید.', 'warn');
+    }
+  };
+
   const unread = messages.filter((item) => !item.isRead).length;
+
+  const setupCard = (
+    <section className="card">
+      <div className="card__head">
+        <div>
+          <div className="card__title">راه‌اندازی اتصال اوت‌لوک (یک‌بار)</div>
+          <div className="card__sub">
+            مایکروسافت اجازه خواندن ایمیل را فقط به اپلیکیشن ثبت‌شده در Azure می‌دهد؛ این کار یک‌بار
+            و توسط مدیر انجام می‌شود.
+          </div>
+        </div>
+        <Badge tone="warn">تنظیم نشده</Badge>
+      </div>
+      <div className="card__body">
+        {status?.missing && status.missing.length > 0 ? (
+          <div className="notice notice--warn" style={{ marginBottom: 16 }}>
+            <Icon name="warning" size={16} />
+            <div>
+              <div className="notice__title">این مقادیر در فایل .env خالی هستند</div>
+              <div className="flex wrap gap-6 mt-8">
+                {status.missing.map((name) => (
+                  <span className="badge badge--neutral num" key={name}>
+                    {name}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="setup-steps">
+          {SETUP_STEPS.map((step, index) => (
+            <div className="setup-step" key={step.title}>
+              <span className="setup-step__num">{toFaDigits(index + 1)}</span>
+              <div>
+                <div className="setup-step__title">{step.title}</div>
+                <div className="setup-step__text">{step.text}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {status?.redirectUri ? (
+          <div className="setup-redirect">
+            <div className="tiny muted">این آدرس را دقیقاً در Azure ← Authentication ← Web بگذارید:</div>
+            <div className="setup-redirect__box">
+              <code className="num">{status.redirectUri}</code>
+              <Button size="sm" variant="outline" icon="file" onClick={copyRedirect}>
+                کپی
+              </Button>
+            </div>
+            <div className="tiny muted mt-8">
+              اگر آدرس اشتباه باشد، مایکروسافت خطای <span className="num">AADSTS50011</span> می‌دهد.
+            </div>
+          </div>
+        ) : null}
+
+        <div className="notice mt-14">
+          <Icon name="info" size={16} />
+          <div>
+            پس از ذخیره .env، سرور را یک‌بار ببندید و با <span className="num">npm run server</span>{' '}
+            دوباره اجرا کنید، بعد این صفحه را به‌روزرسانی کنید. مقادیر .env فقط هنگام روشن‌شدن سرور
+            خوانده می‌شوند.
+          </div>
+        </div>
+
+        <div className="btn-group mt-14">
+          <Button size="sm" variant="primary" icon="refresh" onClick={load} disabled={busy}>
+            بررسی دوباره تنظیمات
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
 
   return (
     <>
@@ -144,24 +285,27 @@ export function MailPage() {
         subtitle="صندوق ورودی حساب اوت‌لوک شما، داخل سامانه چاپار"
         actions={
           <>
-            <Button size="sm" variant="outline" icon="refresh" onClick={load} disabled={busy}>
-              به‌روزرسانی
-            </Button>
-            {connected ? (
+            {serverMode ? (
+              <Button size="sm" variant="outline" icon="refresh" onClick={load} disabled={busy}>
+                به‌روزرسانی
+              </Button>
+            ) : null}
+            {configured && connected ? (
               <Button size="sm" variant="ghost" icon="close" onClick={disconnect} disabled={busy}>
                 قطع اتصال
               </Button>
-            ) : (
+            ) : null}
+            {configured && !connected ? (
               <Button size="sm" variant="primary" icon="mail" onClick={connect} disabled={busy}>
                 اتصال به اوت‌لوک
               </Button>
-            )}
+            ) : null}
           </>
         }
       />
 
       {error ? (
-        <div className="notice notice--danger mb-0" style={{ marginBottom: 16 }} role="alert">
+        <div className="notice notice--danger" style={{ marginBottom: 16 }} role="alert">
           <Icon name="warning" size={16} />
           <span>{error}</span>
         </div>
@@ -177,44 +321,17 @@ export function MailPage() {
               <div>
                 <div className="card__title">صندوق ایمیل به سرور نیاز دارد</div>
                 <div className="small muted" style={{ lineHeight: 1.9 }}>
-                  اتصال اوت‌لوک با امنیت بالا در سرور انجام می‌شود: مرورگر شما به صفحه ورود مایکروسافت
-                  می‌رود، اجازه دسترسی «خواندن ایمیل» را می‌دهد و سامانه فقط پیام‌های صندوق ورودی را
-                  نشان می‌دهد. برای فعال‌کردن این بخش، سرور و دیتابیس را بالا بیاورید و تنظیمات
-                  مایکروسافت را در فایل <span className="num">.env</span> بگذارید.
-                </div>
-              </div>
-            </div>
-            <div className="notice mt-14">
-              <Icon name="info" size={16} />
-              <div>
-                راهنما و مراحل ساخت اپلیکیشن مایکروسافت در <span className="strong">README</span> و
-                فایل <span className="num">.env.example</span> آمده است. تا آن زمان، همه بخش‌های دیگر
-                سامانه در همین مرورگر کار می‌کنند.
-              </div>
-            </div>
-          </div>
-        </section>
-      ) : status && !status.configured ? (
-        <section className="card">
-          <div className="card__body">
-            <div className="mail-intro">
-              <div className="empty__icon">
-                <Icon name="mail" size={24} />
-              </div>
-              <div>
-                <div className="card__title">اتصال اوت‌لوک هنوز در سرور تنظیم نشده است</div>
-                <div className="small muted" style={{ lineHeight: 1.9 }}>
-                  این مقادیر را در فایل <span className="num">.env</span> سرور بگذارید و سرور را دوباره
-                  اجرا کنید: <span className="num">MICROSOFT_CLIENT_ID</span>،{' '}
-                  <span className="num">MICROSOFT_CLIENT_SECRET</span> و{' '}
-                  <span className="num">MICROSOFT_REDIRECT_URI</span>. مراحل ساخت اپلیکیشن در
-                  پرتال Azure و دسترسی <span className="num">Mail.Read</span> در README توضیح داده شده
-                  است.
+                  اتصال اوت‌لوک در سرور انجام می‌شود: مرورگر به صفحه ورود مایکروسافت می‌رود، شما
+                  اجازه خواندن ایمیل را می‌دهید و سامانه فقط پیام‌های صندوق ورودی را نشان می‌دهد. برای
+                  فعال‌کردن، سرور و دیتابیس را بالا بیاورید (<span className="num">npm run server</span>)
+                  و صفحه را دوباره باز کنید.
                 </div>
               </div>
             </div>
           </div>
         </section>
+      ) : status && !configured ? (
+        setupCard
       ) : !connected ? (
         <section className="card">
           <div className="card__body">
@@ -223,15 +340,22 @@ export function MailPage() {
                 <Icon name="mail" size={26} />
               </div>
               <div className="card__title">حساب اوت‌لوک خود را وصل کنید</div>
-              <div className="small muted" style={{ lineHeight: 1.9, maxWidth: 520 }}>
+              <div className="small muted" style={{ lineHeight: 1.9, maxWidth: 560 }}>
                 روی «اتصال به اوت‌لوک» بزنید؛ صفحه ورود مایکروسافت باز می‌شود. با ایمیل و گذرواژه
-                سازمانی وارد شوید و اجازه خواندن ایمیل را بدهید. گذرواژه شما در سامانه چاپار ذخیره
+                سازمانی وارد شوید و روی «Accept/قبول» بزنید. گذرواژه شما در سامانه چاپار ذخیره
                 نمی‌شود؛ فقط توکن دسترسی (رمزنگاری‌شده) نگه‌داری می‌شود.
               </div>
               <div className="btn-group mt-14">
                 <Button variant="primary" icon="mail" onClick={connect} disabled={busy}>
                   {busy ? 'در حال اتصال…' : 'اتصال به اوت‌لوک'}
                 </Button>
+                <Button variant="ghost" icon="refresh" onClick={load} disabled={busy}>
+                  بررسی وضعیت
+                </Button>
+              </div>
+              <div className="tiny muted mt-14">
+                اگر مایکروسافت خطا داد، متن خطا و کد <span className="num">AADSTS…</span> را بفرستید
+                تا همان لحظه راهنمایی کنم.
               </div>
             </div>
           </div>

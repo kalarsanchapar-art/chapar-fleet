@@ -10,7 +10,6 @@ export const ALL_PERMISSIONS = [
   'schedule.view',
   'reports.view',
   'reports.export',
-  'mail.view',
   'admin.users',
   'admin.roles',
   'admin.logs',
@@ -31,7 +30,6 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'schedule.view',
     'reports.view',
     'reports.export',
-    'mail.view',
     'admin.logs',
   ],
   inspector: [
@@ -41,7 +39,6 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'inspections.create',
     'plate.view',
     'schedule.view',
-    'mail.view',
   ],
   viewer: [
     'dashboard.view',
@@ -50,7 +47,6 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'plate.view',
     'schedule.view',
     'reports.view',
-    'mail.view',
   ],
 };
 

@@ -10,7 +10,8 @@ interface NavItem {
   to: string;
   label: string;
   icon: IconName;
-  permission: Permission;
+  /** بدون مجوز ← برای همه کاربران واردشده نمایش داده می‌شود */
+  permission?: Permission;
   showWaiting?: boolean;
   showMail?: boolean;
 }
@@ -36,7 +37,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'گزارش‌ها و ارتباطات',
     items: [
       { to: '/reports', label: 'گزارش‌ها و خروجی', icon: 'chart', permission: 'reports.view' },
-      { to: '/mail', label: 'ایمیل سازمانی', icon: 'mail', permission: 'mail.view', showMail: true },
+      { to: '/mail', label: 'ایمیل سازمانی', icon: 'mail', showMail: true },
     ],
   },
   {
@@ -86,7 +87,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
 
       <nav className="sidebar__nav" aria-label="منوی اصلی">
         {NAV_GROUPS.map((group) => {
-          const visible = group.items.filter((item) => can(item.permission));
+          const visible = group.items.filter((item) => !item.permission || can(item.permission));
           if (visible.length === 0) return null;
           return (
             <div className="sidebar__group" key={group.title}>

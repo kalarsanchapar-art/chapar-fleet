@@ -77,6 +77,12 @@ export const corsOptions = {
   maxAge: 600,
 };
 
+/** آیا این دامنه در فهرست مجاز است (برای بازگشت امن از صفحه ورود مایکروسافت). */
+export function isAllowedOrigin(origin) {
+  if (!origin) return false;
+  return allowedOrigins.has(String(origin).replace(/\/+$/, ''));
+}
+
 const connectSources = [`'self'`, ...Array.from(allowedOrigins)].join(' ');
 
 const CSP = [

@@ -97,14 +97,7 @@ export default function App() {
                 </RequirePermission>
               }
             />
-            <Route
-              path="mail"
-              element={
-                <RequirePermission permission="mail.view">
-                  <MailPage />
-                </RequirePermission>
-              }
-            />
+            <Route path="mail" element={<MailPage />} />
             <Route
               path="admin/users"
               element={

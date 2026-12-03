@@ -931,3 +931,86 @@
     display: none !important;
   }
 }
+
+
+/* ═══ ۱۱) راه‌اندازی اتصال اوت‌لوک ════════════════════════════ */
+
+.setup-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.setup-step {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.setup-step__num {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border-radius: 8px;
+  background: var(--navy-800);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+[data-theme='dark'] .setup-step__num {
+  background: var(--brand-800);
+  color: #fff;
+}
+
+.setup-step__title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.setup-step__text {
+  font-size: 11.5px;
+  color: var(--ink-600);
+  line-height: 1.95;
+  margin-top: 2px;
+}
+
+.setup-redirect {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.setup-redirect__box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.setup-redirect__box code {
+  flex: 1;
+  min-width: 200px;
+  font-size: 11.5px;
+  color: var(--navy-900);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  word-break: break-all;
+  direction: ltr;
+  text-align: left;
+}
+
+@media (max-width: 720px) {
+  .setup-redirect__box code {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+}

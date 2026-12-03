@@ -13,7 +13,7 @@ function initials(name: string): string {
 }
 
 export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
-  const { currentUser, logout, settings, can, mail } = useApp();
+  const { currentUser, logout, settings, mail } = useApp();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -100,22 +100,20 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
               ) : null}
               {currentUser?.phone ? <div className="user-menu__meta">{currentUser.phone}</div> : null}
               <hr className="divider" />
-              {can('mail.view') ? (
-                <button
-                  type="button"
-                  className="user-menu__item user-menu__item--link"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    navigate('/mail');
-                  }}
-                >
-                  <Icon name="mail" size={16} />
-                  صندوق ایمیل سازمانی
-                  {mail.unreadCount > 0 ? (
-                    <span className="user-menu__badge">{toFaDigits(mail.unreadCount)}</span>
-                  ) : null}
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className="user-menu__item user-menu__item--link"
+                onClick={() => {
+                  setMenuOpen(false);
+                  navigate('/mail');
+                }}
+              >
+                <Icon name="mail" size={16} />
+                صندوق ایمیل سازمانی
+                {mail.unreadCount > 0 ? (
+                  <span className="user-menu__badge">{toFaDigits(mail.unreadCount)}</span>
+                ) : null}
+              </button>
               <button type="button" className="user-menu__item" onClick={handleLogout}>
                 <Icon name="logout" size={16} />
                 خروج از حساب کاربری

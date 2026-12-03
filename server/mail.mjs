@@ -17,8 +17,33 @@ const AUTHORITY = `https://login.microsoftonline.com/${TENANT}/oauth2/v2.0`;
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const SCOPE = 'offline_access openid profile email User.Read Mail.Read';
 
-export const mailConfigured = () => Boolean(CLIENT_ID && CLIENT_SECRET && REDIRECT_URI);
+function missingConfig() {
+  const missing = [];
+  if (!CLIENT_ID) missing.push('MICROSOFT_CLIENT_ID');
+  if (!CLIENT_SECRET) missing.push('MICROSOFT_CLIENT_SECRET');
+  if (!REDIRECT_URI) missing.push('MICROSOFT_REDIRECT_URI');
+  return missing;
+}
+
+export const mailConfigured = () => missingConfig().length === 0;
 export const appOrigin = () => APP_ORIGIN;
+
+/**
+ * چه چیزی برای اتصال اوت‌لوک تنظیم نشده است و آدرس بازگشت باید چه باشد.
+ * «suggestedRedirect» از خود درخواست ساخته می‌شود تا همان را در پرتال Azure بگذارید.
+ */
+export function diagnostics({ suggestedRedirect = '' } = {}) {
+  const missing = missingConfig();
+  return {
+    configured: missing.length === 0,
+    missing,
+    redirectUri: REDIRECT_URI || suggestedRedirect,
+    suggestedRedirect,
+    tenant: TENANT,
+    scopes: SCOPE.split(' ').filter(Boolean),
+    appOrigin: APP_ORIGIN,
+  };
+}
 
 export function authorizationUrl(state) {
   const params = new URLSearchParams({
@@ -62,11 +87,22 @@ async function tokenRequest(body) {
 
   const payload = await response.json().catch(() => null);
   if (!response.ok || !payload || !payload.access_token) {
-    const detail = String(payload?.error_description || payload?.error || '').slice(0, 200);
+    const detail = String(payload?.error_description || payload?.error || '').slice(0, 300);
     if (detail) console.warn('[chapar-mail] token:', detail);
-    throw new Error('اتصال به اوت‌لوک برقرار نشد؛ تنظیمات اپلیکیشن مایکروسافت را بررسی کنید.');
+    const error = new Error(
+      'اتصال به اوت‌لوک برقرار نشد؛ تنظیمات اپلیکیشن مایکروسافت را بررسی کنید.',
+    );
+    const code = detail.match(/AADSTS\d+/);
+    error.reason = code ? code[0] : sanitizeReason(payload?.error);
+    throw error;
   }
   return payload;
+}
+
+function sanitizeReason(value) {
+  return String(value ?? '')
+    .replace(/[^A-Za-z0-9_]/g, '')
+    .slice(0, 40);
 }
 
 async function graphRequest(accessToken, path, init = {}) {
@@ -238,15 +274,24 @@ export async function disconnectUser(userId) {
   await run('DELETE FROM mail_accounts WHERE user_id = ?', [userId]);
 }
 
-export async function status(userId) {
-  const configured = mailConfigured();
-  if (!configured) {
-    return { configured, connected: false, accountEmail: '', unreadCount: 0 };
+export async function status(userId, extra = {}) {
+  const info = diagnostics(extra);
+
+  if (!info.configured) {
+    return { ...info, connected: false, accountEmail: '', unreadCount: 0 };
   }
 
   const account = await readAccount(userId);
   if (!account) {
-    return { configured, connected: false, accountEmail: '', unreadCount: 0 };
+    return {
+      configured: true,
+      missing: [],
+      redirectUri: info.redirectUri,
+      tenant: TENANT,
+      connected: false,
+      accountEmail: '',
+      unreadCount: 0,
+    };
   }
 
   let unreadCount = 0;
@@ -263,7 +308,10 @@ export async function status(userId) {
   }
 
   return {
-    configured,
+    configured: true,
+    missing: [],
+    redirectUri: info.redirectUri,
+    tenant: TENANT,
     connected: true,
     accountEmail: account.account_email || '',
     connectedAt: toIso(account.connected_at),
@@ -276,6 +324,7 @@ export async function inbox(userId, top = 20) {
   if (!mailConfigured()) {
     return {
       configured: false,
+      missing: missingConfig(),
       connected: false,
       accountEmail: '',
       unreadCount: 0,

@@ -14,7 +14,6 @@ export type Permission =
   | 'schedule.view'
   | 'reports.view'
   | 'reports.export'
-  | 'mail.view'
   | 'admin.users'
   | 'admin.roles'
   | 'admin.logs'
@@ -169,6 +168,14 @@ export interface AppSettings {
 export interface MailStatus {
   /** آیا سرور با تنظیمات اپلیکیشن مایکروسافت پیکربندی شده است */
   configured: boolean;
+  /** نام متغیرهای .env که خالی هستند (برای راهنمای راه‌اندازی) */
+  missing?: string[];
+  /** آدرس بازگشتی که باید دقیقاً در پرتال Azure ثبت شود */
+  redirectUri?: string;
+  suggestedRedirect?: string;
+  tenant?: string;
+  appOrigin?: string;
+  scopes?: string[];
   connected: boolean;
   accountEmail: string;
   connectedAt?: string;

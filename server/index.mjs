@@ -21,6 +21,7 @@ import {
   corsOptions,
   createLoginGuard,
   createRateLimiter,
+  isAllowedOrigin,
   isProduction,
   passwordIssues,
   sanitizeText,
@@ -375,61 +376,101 @@ app.post(
   }),
 );
 
-/* ── صندوق ایمیل سازمانی (اوت‌لوک) ─────────────────────────── */
+/* ── صندوق ایمیل سازمانی (اوت‌لوک) ─────────────────────────────
+   این بخش فقط برای کاربر واردشده است؛ هر کاربر صندوق خودش را
+   می‌بیند و مجوز جداگانه‌ای لازم نیست.
+   ───────────────────────────────────────────────────────────── */
+
+/** آدرس بازگشت: همان دامنه‌ای که کاربر از آن وارد شده (فقط دامنه‌های مجاز). */
+function requestOrigin(req) {
+  const candidate = sanitizeText(req.query?.origin, 200).replace(/\/+$/, '');
+  const self = `${req.protocol}://${req.get('host')}`.replace(/\/+$/, '');
+  if (candidate && isAllowedOrigin(candidate)) return candidate;
+  if (candidate && candidate === self) return self;
+  return '';
+}
+
+function callbackRedirectUri(req) {
+  return `${req.protocol}://${req.get('host')}/api/mail/callback`;
+}
+
+function aadstsCode(text) {
+  const match = String(text || '').match(/AADSTS\d+/);
+  return match ? match[0] : '';
+}
 
 app.get(
   '/api/mail/status',
   authenticate,
-  requirePermission('mail.view'),
   route(async (req, res) => {
-    res.json(await mail.status(req.actor.id));
+    res.json(await mail.status(req.actor.id, { suggestedRedirect: callbackRedirectUri(req) }));
+  }),
+);
+
+app.get(
+  '/api/mail/diagnostics',
+  authenticate,
+  route(async (req, res) => {
+    res.json(mail.diagnostics({ suggestedRedirect: callbackRedirectUri(req) }));
   }),
 );
 
 app.get(
   '/api/mail/auth-url',
   authenticate,
-  requirePermission('mail.view'),
   route(async (req, res) => {
     if (!mail.mailConfigured()) {
-      throw new Error(
-        'اتصال اوت‌لوک هنوز در سرور تنظیم نشده است؛ MICROSOFT_CLIENT_ID و MICROSOFT_CLIENT_SECRET را در .env بگذارید.',
+      const info = mail.diagnostics({ suggestedRedirect: callbackRedirectUri(req) });
+      fail(
+        res,
+        `اتصال اوت‌لوک در سرور تنظیم نشده است؛ این مقادیر در فایل .env خالی است: ${info.missing.join('، ')}`,
       );
+      return;
     }
-    res.json({ url: mail.authorizationUrl(signOAuthState(req.actor.id)) });
+    const origin = requestOrigin(req);
+    res.json({ url: mail.authorizationUrl(signOAuthState(req.actor.id, origin)) });
   }),
 );
 
 app.get(
   '/api/mail/callback',
   route(async (req, res) => {
-    const { code, state, error } = req.query || {};
-    const target = `${mail.appOrigin()}/#/mail`;
+    const { code, error, error_description: errorDescription } = req.query || {};
+    const fallback = `${mail.appOrigin()}/#/mail`;
+    const state = verifyOAuthState(String(req.query?.state || ''));
+    const target = `${(state && state.origin) || mail.appOrigin()}/#/mail`;
 
     if (error) {
-      res.redirect(`${target}?mail=denied`);
+      const hint = aadstsCode(errorDescription) || sanitizeText(error, 40);
+      res.redirect(`${target}?mail=denied${hint ? `&code=${encodeURIComponent(hint)}` : ''}`);
       return;
     }
 
-    const userId = verifyOAuthState(String(state || ''));
-    if (!userId || !code) {
-      res.redirect(`${target}?mail=invalid`);
+    if (!state || !code) {
+      res.redirect(`${fallback}?mail=invalid`);
       return;
     }
 
-    const actor = await repo.findUserById(userId);
+    const actor = await repo.findUserById(state.userId);
     if (!actor || !actor.active) {
       res.redirect(`${target}?mail=invalid`);
       return;
     }
 
     try {
-      await mail.connectUser(userId, String(code));
-      await repo.addLog(actor, 'mail.connect', 'اتصال صندوق ایمیل سازمانی به اوت‌لوک', 'mail', userId);
+      await mail.connectUser(state.userId, String(code));
+      await repo.addLog(
+        actor,
+        'mail.connect',
+        'اتصال صندوق ایمیل سازمانی به اوت‌لوک',
+        'mail',
+        state.userId,
+      );
       res.redirect(`${target}?mail=connected`);
     } catch (error_) {
-      console.error('[chapar-mail] اتصال ناموفق:', error_?.message || error_);
-      res.redirect(`${target}?mail=failed`);
+      const hint = error_?.reason || '';
+      console.error('[chapar-mail] اتصال ناموفق:', hint || error_?.message || error_);
+      res.redirect(`${target}?mail=failed${hint ? `&code=${encodeURIComponent(hint)}` : ''}`);
     }
   }),
 );
@@ -437,7 +478,6 @@ app.get(
 app.post(
   '/api/mail/disconnect',
   authenticate,
-  requirePermission('mail.view'),
   route(async (req, res) => {
     await mail.disconnectUser(req.actor.id);
     await repo.addLog(
@@ -454,7 +494,6 @@ app.post(
 app.get(
   '/api/mail/messages',
   authenticate,
-  requirePermission('mail.view'),
   route(async (req, res) => {
     res.json(await mail.inbox(req.actor.id, req.query?.top));
   }),
@@ -463,7 +502,6 @@ app.get(
 app.get(
   '/api/mail/messages/:id',
   authenticate,
-  requirePermission('mail.view'),
   route(async (req, res) => {
     res.json(await mail.message(req.actor.id, req.params.id));
   }),
@@ -472,7 +510,6 @@ app.get(
 app.post(
   '/api/mail/messages/:id/read',
   authenticate,
-  requirePermission('mail.view'),
   route(async (req, res) => {
     res.json(await mail.markRead(req.actor.id, req.params.id));
   }),

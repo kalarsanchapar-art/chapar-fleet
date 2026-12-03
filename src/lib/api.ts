@@ -168,8 +168,9 @@ export const api = {
   mailStatus(): Promise<MailStatus> {
     return request<MailStatus>('/mail/status');
   },
-  mailAuthUrl(): Promise<{ url: string }> {
-    return request<{ url: string }>('/mail/auth-url');
+  mailAuthUrl(origin = ''): Promise<{ url: string }> {
+    const suffix = origin ? `?origin=${encodeURIComponent(origin)}` : '';
+    return request<{ url: string }>(`/mail/auth-url${suffix}`);
   },
   mailInbox(top = 20): Promise<MailInbox> {
     return request<MailInbox>(`/mail/messages?top=${top}`);
