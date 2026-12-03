@@ -102,6 +102,8 @@ function normalizeCandidate(input, index, { requireRecordingTimes = false } = {}
       fireExtinguisher: inspectionStatus('fireExtinguisher'),
       lights: inspectionStatus('lights'),
     };
+    const resultValue = cleanText(source.result, 16).toLowerCase();
+    const result = ['passed', 'failed'].includes(resultValue) ? resultValue : '';
     if (!inspectedAt) inspectionErrors.push('تاریخ و ساعت بازرسی معتبر نیست.');
     if (inspectedAt && new Date(inspectedAt).getTime() > Date.now() + 5 * 60 * 1000) {
       inspectionErrors.push('تاریخ بازرسی نمی‌تواند در آینده باشد.');
@@ -126,6 +128,7 @@ function normalizeCandidate(input, index, { requireRecordingTimes = false } = {}
       gps: statuses.gps,
       fireExtinguisher: statuses.fireExtinguisher || 'na',
       lights: statuses.lights || 'na',
+      result,
       shift,
       recordingStart,
       recordingStartTime,
@@ -174,6 +177,7 @@ function inspectionFingerprint(vehicleId, inspection) {
     inspection.gps || '',
     inspection.fireExtinguisher || inspection.fire_extinguisher || '',
     inspection.lights || '',
+    inspection.result || '',
     String(inspection.recordingStart || inspection.recording_start || '').slice(0, 10),
     String(inspection.recordingStartTime || inspection.recording_start_time || '').slice(0, 8),
     String(inspection.recordingEnd || inspection.recording_end || '').slice(0, 10),
@@ -299,6 +303,10 @@ export function createImportPlan(candidates, dbVehicles, dbInspections, plannedV
       continue;
     }
 
+    if (!String(vehicleValues.ownerName || '').trim() && String(vehicleValues.driverName || '').trim()) {
+      vehicleValues.ownerName = vehicleValues.driverName;
+      groupWarnings.push('ستون مالک در فایل نیست؛ نام راننده به‌عنوان مالک ثبت می‌شود.');
+    }
     const missing = ['driverName', 'ownerName', 'cameraAsset'].filter((field) => !String(vehicleValues[field] || '').trim());
     const conflictingValues = groupWarnings.some((warning) => warning.startsWith('در فایل برای'));
     const vehicleId = plannedVehicleIds.get(key) || crypto.randomUUID();
@@ -428,7 +436,7 @@ export function createImportPlan(candidates, dbVehicles, dbInspections, plannedV
             type: requiresReason ? 'early' : 'regular',
             reason,
             notes: inspection.notes,
-            result: inspectionResult(inspection),
+            result: inspectionResult(inspection) === 'failed' ? 'failed' : inspection.result || inspectionResult(inspection),
             source: candidate.source,
             rowNumber: candidate.rowNumber,
           };
@@ -683,3 +691,4 @@ export async function confirmVehicleImport(importId, actor, auditReason) {
     batch.confirming = null;
   }
 }
+
