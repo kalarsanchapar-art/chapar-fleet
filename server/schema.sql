@@ -250,3 +250,33 @@ CREATE TABLE IF NOT EXISTS security_attachments (
   PRIMARY KEY (id),
   KEY idx_security_attachments_entity (entity_type, entity_id, uploaded_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- ── ماژول ثبت ورود مهمان ────────────────────────────────────────
+-- هر مراجعه یک رکورد مستقل است و سوابق قبلی هیچ‌گاه بازنویسی نمی‌شوند.
+-- ستون open_plate فقط تا زمانی که خودرو داخل مجموعه است مقدار دارد؛
+-- کلید یگانه آن از ثبت هم‌زمان دو ورود باز با یک پلاک جلوگیری می‌کند
+-- و با ثبت خروج، مقدار آن NULL می‌شود تا مراجعه بعدی قابل ثبت باشد.
+CREATE TABLE IF NOT EXISTS guest_visits (
+  id VARCHAR(64) NOT NULL,
+  full_name VARCHAR(160) NOT NULL,
+  plate_key VARCHAR(32) NOT NULL,
+  plate_text VARCHAR(80) NOT NULL DEFAULT '',
+  plate_left VARCHAR(4) NOT NULL DEFAULT '',
+  plate_letter VARCHAR(4) NOT NULL DEFAULT '',
+  plate_right VARCHAR(4) NOT NULL DEFAULT '',
+  plate_region VARCHAR(4) NOT NULL DEFAULT '',
+  entry_at DATETIME NOT NULL,
+  exit_at DATETIME NULL,
+  exit_by_id VARCHAR(64) NULL,
+  exit_by_name VARCHAR(160) NULL,
+  source VARCHAR(16) NOT NULL DEFAULT 'guest',
+  open_plate VARCHAR(32) NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_guest_visits_open_plate (open_plate),
+  KEY idx_guest_visits_plate (plate_key, entry_at),
+  KEY idx_guest_visits_entry (entry_at),
+  KEY idx_guest_visits_exit (exit_at),
+  KEY idx_guest_visits_name (full_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

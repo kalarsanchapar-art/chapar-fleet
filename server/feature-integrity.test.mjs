@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -30,6 +32,7 @@ test('all primary system pages remain routed and present in the navigation', () 
     ['reports', 'ReportsPage', '/reports'],
     ['mail', 'MailPage', '/mail'],
     ['security', 'SecurityPage', '/security'],
+    ['guest/visits', 'GuestReportPage', '/guest/visits'],
     ['admin/users', 'UsersPage', '/admin/users'],
     ['admin/roles', 'RolesPage', '/admin/roles'],
     ['admin/logs', 'ActivityLogsPage', '/admin/logs'],
@@ -57,6 +60,8 @@ test('security and administrative APIs remain registered with authentication and
     ['/api/security/events/:id/attachments', 'security.events.manage'],
     ['/api/security/violations/:id/attachments', 'security.violations.manage'],
     ['/api/security/attachments/:id', 'security.view'],
+    ['/api/guest/visits', 'guest.view'],
+    ['/api/guest/visits/:id/exit', 'guest.exit'],
     ['/api/admin/backups', 'admin.backup'],
   ];
 
@@ -85,7 +90,7 @@ test('MySQL schema retains fleet, inspection, security, administration and mail 
     'users', 'vehicles', 'inspections', 'activity_logs', 'admin_audit_logs',
     'role_permissions', 'app_settings', 'mail_accounts', 'security_lines',
     'security_shifts', 'security_gate_events', 'security_violations',
-    'internal_notifications', 'vehicle_photos', 'security_attachments',
+    'internal_notifications', 'vehicle_photos', 'security_attachments', 'guest_visits',
   ];
 
   for (const table of tables) {
@@ -107,4 +112,42 @@ test('security permissions and the guard role remain aligned between client and 
 
   assert.ok(permissions.includes("id: 'guard'"));
   assert.ok(serverPermissions.includes("'guard'"));
+});
+
+
+test('guest entry is public and outside sign-in, while other guest APIs stay protected', () => {
+  assert.ok(app.includes('<Route path="/guest" element={<GuestEntryPage />} />'), 'missing public guest entry route');
+  assert.ok(app.indexOf('path="/guest"') < app.indexOf('<RequireAuth>'), 'guest entry must sit outside the signed-in shell');
+
+  for (const path of ['/api/public/guest-info', '/api/public/guest-entry']) {
+    const block = routeBlock(path);
+    assert.ok(block, `missing public API route: ${path}`);
+    assert.ok(!block.includes('authenticate'), `public route must not require sign-in: ${path}`);
+    assert.doesNotMatch(block, /requirePermission|requireAnyPermission/, `public route has a permission check: ${path}`);
+  }
+});
+
+
+/**
+ * خطای نگارشی در ماژول‌های سرور فقط موقع بالا آمدن سرور دیده می‌شود؛
+ * این آزمون پیش از ساخت ایمیج آن را می‌گیرد تا نسخه سالم روی سرور نرود.
+ */
+test('server modules parse without syntax errors', () => {
+  const modules = [
+    'index.mjs',
+    'guest-repository.mjs',
+    'guest-plate.mjs',
+    'repository.mjs',
+    'security-repository.mjs',
+    'admin-management.mjs',
+    'permissions.mjs',
+    'migrate.mjs',
+    'backups.mjs',
+  ];
+
+  for (const module of modules) {
+    execFileSync(process.execPath, ['--check', fileURLToPath(new URL(module, import.meta.url))], {
+      stdio: 'pipe',
+    });
+  }
 });

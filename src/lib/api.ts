@@ -1,6 +1,9 @@
 import type {
   BackupInfo,
   Database,
+  GuestEntryInfo,
+  GuestVisit,
+  GuestVisitPage,
   MailInbox,
   MailMessageDetail,
   MailStatus,
@@ -394,5 +397,32 @@ export const api = {
   },
   mailDisconnect(): Promise<{ ok: boolean }> {
     return request<{ ok: boolean }>('/mail/disconnect', { method: 'POST' });
+  },
+
+  /* ── ثبت ورود مهمان ─────────────────────────────────────── */
+
+  /** اطلاعات عمومی فرم مهمان؛ بدون توکن و بدون هیچ داده داخلی. */
+  guestInfo(): Promise<GuestEntryInfo> {
+    return request<GuestEntryInfo>('/public/guest-info');
+  },
+  /** ثبت فرم مهمان؛ زمان ورود را سرور تعیین می‌کند. */
+  submitGuestEntry(payload: { fullName: string; plate: string }): Promise<{ ok: boolean; message: string }> {
+    return request<{ ok: boolean; message: string }>('/public/guest-entry', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  guestVisits(filters: Record<string, string | number>): Promise<GuestVisitPage> {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (String(value)) params.set(key, String(value));
+    });
+    return request<GuestVisitPage>(`/guest/visits?${params.toString()}`);
+  },
+  guestExit(id: string): Promise<{ visit: GuestVisit }> {
+    return request<{ visit: GuestVisit }>(`/guest/visits/${encodeURIComponent(id)}/exit`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
   },
 };

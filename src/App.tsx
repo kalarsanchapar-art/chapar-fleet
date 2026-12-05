@@ -19,6 +19,8 @@ import { RolesPage } from './features/admin/RolesPage';
 import { ActivityLogsPage } from './features/admin/ActivityLogsPage';
 import { SettingsPage } from './features/admin/SettingsPage';
 import { SecurityPage } from './features/security/SecurityPage';
+import { GuestEntryPage } from './features/guest/GuestEntryPage';
+import { GuestReportPage } from './features/guest/GuestReportPage';
 import { BackupsPage } from './features/admin/BackupsPage';
 import { ConfidentialInspectionsPage } from './features/admin/ConfidentialInspectionsPage';
 import { RequirePrimaryAdmin } from './components/guards/RequirePrimaryAdmin';
@@ -35,6 +37,7 @@ export default function App() {
       <AppProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/guest" element={<GuestEntryPage />} />
 
           <Route
             element={
@@ -113,6 +116,14 @@ export default function App() {
               element={
                 <RequirePermission permission="security.view">
                   <SecurityPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="guest/visits"
+              element={
+                <RequirePermission permission="guest.view">
+                  <GuestReportPage />
                 </RequirePermission>
               }
             />

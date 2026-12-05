@@ -23,7 +23,10 @@ export type Permission =
   | 'security.view'
   | 'security.events.manage'
   | 'security.lines.manage'
-  | 'security.violations.manage';
+  | 'security.violations.manage'
+  | 'guest.view'
+  | 'guest.exit';
+
 
 export type RolePermissions = Record<RoleId, Permission[]>;
 
@@ -166,7 +169,10 @@ export type ActivityAction =
   | 'security.attachment'
   | 'vehicle.photo'
   | 'vehicle.import'
+  | 'guest.entry'
+  | 'guest.exit'
   | 'backup.create';
+
 
 export interface ActivityLog {
   id: string;
@@ -186,7 +192,9 @@ export interface ActivityLog {
     | 'mail'
     | 'security'
     | 'vehicle_import'
+    | 'guest'
     | 'backup';
+
   entityId: string;
 }
 
@@ -391,3 +399,48 @@ export interface BackupInfo {
   sizeBytes?: number;
   photos?: { metadataRows: number; copiedFiles: number; missing: string[] };
 }
+
+/* ── ثبت ورود مهمان ─────────────────────────────────────────── */
+
+/** خودروی مهمان و وضعیت حضور آن در مجموعه */
+export interface GuestVisit {
+  id: string;
+  fullName: string;
+  plate: Plate;
+  /** پلاک استانداردشده برای نمایش، مثل «12 ب 345 — ایران 11» */
+  plateText: string;
+  /** زمان ورود؛ همیشه از ساعت سرور و به وقت تهران */
+  entryAt: string;
+  exitAt: string | null;
+  status: 'inside' | 'exited';
+  /** مدت حضور به دقیقه؛ برای خودروهای داخل مجموعه خالی است */
+  durationMinutes: number | null;
+  exitByName: string;
+  createdAt: string;
+}
+
+export interface GuestVisitStats {
+  /** تعداد خودروهای مهمان حاضر در مجموعه (بدون اعمال فیلتر) */
+  insideCount: number;
+  entriesInRange: number;
+  exitsInRange: number;
+}
+
+export interface GuestVisitPage {
+  visits: GuestVisit[];
+  total: number;
+  page: number;
+  pageSize: number;
+  stats: GuestVisitStats;
+}
+
+/** اطلاعات عمومی فرم ثبت مهمان؛ بدون هیچ داده داخلی سامانه */
+export interface GuestEntryInfo {
+  serverTime: string;
+  timeZone: string;
+  companyName: string;
+  systemName: string;
+  logoLetter: string;
+  logoDataUrl: string;
+}
+

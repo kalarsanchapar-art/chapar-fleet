@@ -40,6 +40,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/reports', label: 'گزارش‌ها و خروجی', icon: 'chart', permission: 'reports.view' },
       { to: '/mail', label: 'ایمیل سازمانی', icon: 'mail', permission: 'mail.view', showMail: true },
       { to: '/security', label: 'حراست و تردد', icon: 'shield', permission: 'security.view' },
+      { to: '/guest/visits', label: 'ورود و خروج مهمانان', icon: 'users', permission: 'guest.view' },
     ],
   },
   {
@@ -126,7 +127,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
       </nav>
 
       <div className="sidebar__foot">
-        <div>نسخه ۱٫۱ — {settings.systemName}</div>
+        <div>نسخه ۱٫۳ — {settings.systemName}</div>
         <div className="mt-8">{settings.companyName}</div>
       </div>
     </aside>

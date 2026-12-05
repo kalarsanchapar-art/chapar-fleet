@@ -18,6 +18,7 @@ import * as mail from './mail.mjs';
 import { databaseHint, ensureSchema } from './migrate.mjs';
 import { ROLE_IDS } from './permissions.mjs';
 import * as securityRepo from './security-repository.mjs';
+import * as guestRepo from './guest-repository.mjs';
 import * as adminManagement from './admin-management.mjs';
 import { createVehicleImportPreview, confirmVehicleImport } from './vehicle-import.mjs';
 import { UPLOAD_DIR, backupArchive, backupExists, createBackup, listBackups } from './backups.mjs';
@@ -119,6 +120,13 @@ const sensitiveActionLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 12,
   message: 'تعداد تلاش‌های عملیات حساس زیاد است؛ چند دقیقه بعد دوباره تلاش کنید.',
+});
+
+/** فرم عمومی ثبت مهمان؛ سقف نسبتاً باز چون ممکن است چند مهمان از یک شبکه بیایند. */
+const guestEntryLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 80,
+  message: 'تعداد ثبت‌های ورود مهمان از این شبکه زیاد است؛ چند دقیقه بعد دوباره تلاش کنید.',
 });
 
 const loginGuard = createLoginGuard();
@@ -279,6 +287,33 @@ app.get(
         message: databaseHint(error),
       });
     }
+  }),
+);
+
+/* ── ثبت ورود مهمان: بخش عمومی (بدون ورود و بدون هیچ دسترسی داخلی) ──
+   تنها دو مسیر عمومی این ماژول فعال است: خواندن برند سامانه و ثبت فرم.
+   هیچ داده‌ای از مهمانان دیگر و هیچ اطلاعات داخلی برگردانده نمی‌شود.
+   ───────────────────────────────────────────────────────────── */
+
+app.get(
+  '/api/public/guest-info',
+  route(async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(await guestRepo.getPublicGuestInfo());
+  }),
+);
+
+app.post(
+  '/api/public/guest-entry',
+  guestEntryLimiter,
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    await guestRepo.createGuestVisit({
+      fullName: sanitizeText(req.body?.fullName, 160),
+      plate: sanitizeText(req.body?.plate, 32),
+    });
+    /* مهمان فقط پیام موفقیت می‌گیرد؛ هیچ سابقه یا داده‌ای به او نشان داده نمی‌شود. */
+    res.status(201).json({ ok: true, message: 'ثبت اطلاعات با موفقیت انجام شد.' });
   }),
 );
 
@@ -966,6 +1001,52 @@ app.patch(
   route(async (req, res) => {
     await securityRepo.markNotificationRead(req.params.id, req.actor.id);
     res.json({ data: await securityRepo.getSecurityBootstrap(req.actor.id) });
+  }),
+);
+
+/* ── گزارش و ثبت خروج خودروهای مهمان (کاربران داخلی دارای مجوز) ── */
+
+function guestDateFilter(value) {
+  const date = sanitizeText(value, 10);
+  if (!date) return '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('قالب تاریخ فیلتر معتبر نیست.');
+  const parsed = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) throw new Error('قالب تاریخ فیلتر معتبر نیست.');
+  return date;
+}
+
+app.get(
+  '/api/guest/visits',
+  authenticate,
+  requirePermission('guest.view'),
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(
+      await guestRepo.listGuestVisits({
+        name: sanitizeText(req.query?.name, 160),
+        plate: sanitizeText(req.query?.plate, 32),
+        status: sanitizeText(req.query?.status, 16),
+        sort: sanitizeText(req.query?.sort, 16),
+        entryFrom: guestDateFilter(req.query?.entryFrom),
+        entryTo: guestDateFilter(req.query?.entryTo),
+        exitFrom: guestDateFilter(req.query?.exitFrom),
+        exitTo: guestDateFilter(req.query?.exitTo),
+        page: Number.parseInt(String(req.query?.page || '1'), 10),
+        pageSize: Number.parseInt(String(req.query?.pageSize || '20'), 10),
+      }),
+    );
+  }),
+);
+
+app.post(
+  '/api/guest/visits/:id/exit',
+  authenticate,
+  requirePermission('guest.exit'),
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    /* زمان خروج از ساعت سرور گرفته می‌شود و از درخواست کاربر خوانده نمی‌شود. */
+    const visit = await guestRepo.registerGuestExit(req.params.id, req.actor);
+    res.json({ visit });
   }),
 );
 

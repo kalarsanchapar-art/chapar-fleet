@@ -37,6 +37,8 @@ const ACTION_LABELS: Record<ActivityAction, string> = {
   'vehicle.photo': 'بارگذاری تصویر خودرو',
   'vehicle.import': 'درون‌ریزی خودرو و سوابق',
   'security.attachment': 'بارگذاری پیوست حراست',
+  'guest.entry': 'ثبت ورود مهمان',
+  'guest.exit': 'ثبت خروج مهمان',
   'backup.create': 'ساخت نسخه پشتیبان',
 };
 
@@ -63,6 +65,8 @@ const ACTION_TONES: Record<ActivityAction, 'ok' | 'info' | 'warn' | 'danger' | '
   'vehicle.photo': 'info',
   'vehicle.import': 'warn',
   'security.attachment': 'info',
+  'guest.entry': 'info',
+  'guest.exit': 'ok',
   'backup.create': 'neutral',
 };
 

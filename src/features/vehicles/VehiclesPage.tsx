@@ -6,7 +6,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Field, SearchField, Select } from '../../components/ui/Field';
 import { PlateBadge } from '../../components/ui/PlateBadge';
-import { VehicleStatusBadge } from '../../components/ui/Badge';
+import { Badge, VehicleStatusBadge } from '../../components/ui/Badge';
 import { DataTable, type Column } from '../../components/ui/DataTable';
 import { Pagination } from '../../components/ui/Pagination';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -19,6 +19,9 @@ import { EQUIPMENT_LABELS, vehicleSummary, VEHICLE_STATUS_META, type VehicleSumm
 import { exportToExcel, printReport } from '../../lib/export';
 import { toFaDigits } from '../../lib/digits';
 import { VehicleImportModal } from './VehicleImportModal';
+import { api } from '../../lib/api';
+import type { GuestVisit } from '../../types';
+import { formatTehranDate, formatTehranTime, guestPlateLabel } from '../../lib/guest';
 
 const PAGE_SIZE = 10;
 
@@ -42,6 +45,22 @@ export function VehiclesPage() {
   const [editing, setEditing] = useState<Vehicle | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Vehicle | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [guestInside, setGuestInside] = useState<GuestVisit[]>([]);
+
+  /* خودروهای مهمان داخل محوطه؛ جدا از ناوگان سازمانی و فقط برای کاربران دارای مجوز گزارش مهمانان. */
+  useEffect(() => {
+    if (!serverMode || !can('guest.view')) return undefined;
+    let active = true;
+    api
+      .guestVisits({ status: 'inside', page: 1, pageSize: 200 })
+      .then((response) => {
+        if (active) setGuestInside(response.visits);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [serverMode, can]);
 
   const registerParam = params.get('register');
   const plateParam = params.get('plate') ?? '';
@@ -281,6 +300,43 @@ export function VehiclesPage() {
     },
   ];
 
+  const guestColumns: Column<GuestVisit>[] = [
+    {
+      key: 'plate',
+      header: 'پلاک خودرو',
+      render: (visit) => <span className="num small">{guestPlateLabel(visit)}</span>,
+    },
+    {
+      key: 'name',
+      header: 'نام و نام خانوادگی صاحب خودرو',
+      render: (visit) => <span className="table__cell-strong">{visit.fullName}</span>,
+    },
+    {
+      key: 'date',
+      header: 'تاریخ ورود',
+      render: (visit) => <span className="small nowrap">{formatTehranDate(visit.entryAt, 'short')}</span>,
+    },
+    {
+      key: 'time',
+      header: 'ساعت ورود',
+      render: (visit) => <span className="small nowrap">{formatTehranTime(visit.entryAt)}</span>,
+    },
+    {
+      key: 'presence',
+      header: 'وضعیت حضور',
+      render: () => (
+        <Badge tone="ok" dot>
+          داخل مجموعه
+        </Badge>
+      ),
+    },
+    {
+      key: 'type',
+      header: 'نوع خودرو',
+      render: () => <Badge tone="warn">مهمان</Badge>,
+    },
+  ];
+
   const archivedCount = vehicles.filter((vehicle) => vehicle.archivedAt).length;
   const liveVehicles = vehicles.filter((vehicle) => !vehicle.archivedAt);
   const activeCount = liveVehicles.filter((vehicle) => vehicle.active).length;
@@ -469,6 +525,27 @@ export function VehiclesPage() {
           notify(`درون‌ریزی: ${toFaDigits(result.inspectionsCreated)} سابقه ثبت شد؛ ${toFaDigits(result.duplicateInspectionsSkipped)} تکراری و ${toFaDigits(result.unknownVehiclesSkipped)} پلاک ناشناخته بدون ساخت کنار گذاشته شد.`, 'ok');
         }}
       />
+
+      {serverMode && can('guest.view') ? (
+        <section className="card" style={{ marginTop: 16 }}>
+          <div className="card__head">
+            <div>
+              <div className="card__title">خودروهای مهمان</div>
+              <div className="card__sub">
+                خودروهایی که با فرم ثبت ورود مهمان وارد شده‌اند و هنوز خارج نشده‌اند؛ جدا از خودروهای ناوگان
+              </div>
+            </div>
+            <Badge tone="info">{toFaDigits(guestInside.length)} خودرو</Badge>
+          </div>
+          <DataTable
+            columns={guestColumns}
+            rows={guestInside}
+            keyOf={(visit) => visit.id}
+            compact
+            empty={<EmptyState icon="truck" title="خودروی مهمانی در محوطه حضور ندارد" />}
+          />
+        </section>
+      ) : null}
     </>
   );
 }

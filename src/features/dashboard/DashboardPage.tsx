@@ -61,6 +61,8 @@ const ACTION_ICONS: Record<ActivityAction, IconName> = {
   'vehicle.photo': 'camera',
   'vehicle.import': 'file',
   'security.attachment': 'file',
+  'guest.entry': 'login',
+  'guest.exit': 'logout',
   'backup.create': 'download',
 };
 

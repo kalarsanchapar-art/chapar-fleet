@@ -15,6 +15,8 @@ export const ALL_PERMISSIONS = [
   'security.events.manage',
   'security.lines.manage',
   'security.violations.manage',
+  'guest.view',
+  'guest.exit',
   'admin.users',
   'admin.roles',
   'admin.logs',
