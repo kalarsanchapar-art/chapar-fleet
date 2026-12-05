@@ -129,8 +129,14 @@ async function request<T>(
   try {
     payload = text ? JSON.parse(text) : null;
   } catch {
-    // پاسخ HTML یعنی این آدرس را سرور API نمی‌دهد (مثلاً میزبانی فقط ایستا).
-    throw new ApiError('پاسخ سرور قابل خواندن نیست.', response.status || 0);
+    // پاسخ HTML یا خالی یعنی پاسخ از سرور API نیست یا پروکسی جلوی سرور درخواست را بسته است.
+    const reason =
+      response.status === 413
+        ? 'حجم درخواست بیشتر از سقف سرور یا پروکسی است (کد ۴۱۳).'
+        : response.status === 502 || response.status === 504
+          ? `سرور یا پروکسی جلوی آن پاسخ درستی نداد (کد ${response.status}).`
+          : `پاسخ سرور قابل خواندن نیست (کد ${response.status || 0}).`;
+    throw new ApiError(reason, response.status || 0);
   }
 
   if (!response.ok) {
