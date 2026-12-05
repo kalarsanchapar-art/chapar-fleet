@@ -76,6 +76,8 @@ app.use((req, res, next) => {
 });
 
 app.use('/api/admin/vehicle-import/preview', express.json({ limit: '24mb' }));
+/* لوگو به‌صورت data URL داخل تنظیمات می‌آید؛ تا ۳ مگابایت فایل یعنی حدود ۴ مگابایت base64. */
+app.use('/api/settings', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '1mb' }));
 
 const fail = (res, message, status = 400) => res.status(status).json({ message });

@@ -77,8 +77,8 @@ export function SettingsPage() {
       notify('فقط فایل تصویری (PNG، JPG یا SVG) مجاز است.', 'danger');
       return;
     }
-    if (file.size > 600 * 1024) {
-      notify('حجم فایل لوگو باید کمتر از ۶۰۰ کیلوبایت باشد.', 'danger');
+    if (file.size > 3 * 1024 * 1024) {
+      notify('حجم فایل لوگو باید کمتر از ۳ مگابایت باشد.', 'danger');
       return;
     }
     const reader = new FileReader();
@@ -261,7 +261,7 @@ export function SettingsPage() {
             <div className="card__head">
               <div>
                 <div className="card__title">لوگوی سازمان</div>
-                <div className="card__sub">تصویر مربعی PNG، JPG یا SVG با حجم حداکثر ۶۰۰ کیلوبایت</div>
+                <div className="card__sub">تصویر مربعی PNG، JPG یا SVG با حجم حداکثر ۳ مگابایت</div>
               </div>
             </div>
             <div className="card__body">
