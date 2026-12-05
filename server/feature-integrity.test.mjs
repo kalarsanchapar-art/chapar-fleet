@@ -36,7 +36,6 @@ test('all primary system pages remain routed and present in the navigation', () 
     ['mail', 'MailPage', '/mail'],
     ['security', 'SecurityPage', '/security'],
     ['guest/visits', 'GuestReportPage', '/guest/visits'],
-    ['guest/registrations', 'GuestRegistrationsPage', '/guest/registrations'],
     ['admin/users', 'UsersPage', '/admin/users'],
     ['admin/roles', 'RolesPage', '/admin/roles'],
     ['admin/logs', 'ActivityLogsPage', '/admin/logs'],
@@ -66,9 +65,6 @@ test('security and administrative APIs remain registered with authentication and
     ['/api/security/attachments/:id', 'security.view'],
     ['/api/guest/visits', 'guest.view'],
     ['/api/guest/visits/:id/exit', 'guest.exit'],
-    ['/api/guest/registrations', 'guest.registrations.manage'],
-    ['/api/guest/registrations/:id', 'guest.registrations.manage'],
-    ['/api/guest/registrations/:id/status', 'guest.registrations.manage'],
     ['/api/admin/backups', 'admin.backup'],
   ];
 
@@ -112,7 +108,9 @@ test('security permissions and the guard role remain aligned between client and 
     'security.events.manage',
     'security.lines.manage',
     'security.violations.manage',
-    'guest.registrations.manage',
+    'guest.view',
+    'guest.entry',
+    'guest.exit',
   ]) {
     assert.ok(permissions.includes(`'${permission}'`), `client missing ${permission}`);
     assert.ok(serverPermissions.includes(`'${permission}'`), `server missing ${permission}`);
@@ -123,26 +121,19 @@ test('security permissions and the guard role remain aligned between client and 
 });
 
 
-test('guest entry is public and outside sign-in, while other guest APIs stay protected', () => {
-  assert.ok(app.includes("if (pathname === '/guest') return <GuestEntryPage />;"), 'missing public guest entry route');
-  assert.ok(app.indexOf("pathname === '/guest'") < app.indexOf('<AppProvider>'), 'guest entry must render before the app state provider');
-  assert.ok(app.includes("if (pathname === '/guest-registration') return <GuestRegistrationPage />;"), 'missing public guest registration route');
-  const guestEntry = read('../src/features/guest/GuestEntryPage.tsx');
-  const guestRegistration = read('../src/features/guest/GuestRegistrationPage.tsx');
-  assert.doesNotMatch(guestEntry, /useApp/, 'public guest page must not depend on app state');
-  assert.doesNotMatch(guestRegistration, /useApp/, 'public guest registration must not depend on app state');
-  assert.match(api, /if \(options\.includeToken !== false && token\) headers\.Authorization/);
-  assert.match(api, /guestInfo\(\): Promise<GuestEntryInfo> \{\s*return request<GuestEntryInfo>\('\/public\/guest-info', \{\}, \{ includeToken: false \}\);/);
-  assert.match(api, /submitGuestEntry\([\s\S]*?\{ includeToken: false \}\);/);
+test('guest entry is staff-only and the existing entry/exit report remains available', () => {
+  assert.ok(app.includes('path="guest/visits"'), 'missing internal guest entry/exit report');
+  assert.doesNotMatch(app, /GuestEntryPage|pathname === '\/guest'/);
+  assert.doesNotMatch(app, /guest-registration|guest\/registrations|GuestRegistration/);
+  assert.doesNotMatch(read('../src/features/auth/LoginPage.tsx'), /ثبت‌نام مهمانان|guest-registration/);
+  assert.doesNotMatch(sidebar, /guest\/registrations|مدیریت مهمانان/);
+  assert.doesNotMatch(server, /\/api\/public\/guest-info|\/api\/public\/guest-entry|\/api\/public\/guest-registration|\/api\/guest\/registrations/);
 
-  assert.match(api, /submitGuestRegistration\([\s\S]*?\{ includeToken: false \}\);/);
-
-  for (const path of ['/api/public/guest-info', '/api/public/guest-entry', '/api/public/guest-registration']) {
-    const block = routeBlock(path);
-    assert.ok(block, `missing public API route: ${path}`);
-    assert.ok(!block.includes('authenticate'), `public route must not require sign-in: ${path}`);
-    assert.doesNotMatch(block, /requirePermission|requireAnyPermission/, `public route has a permission check: ${path}`);
-  }
+  const createVisitRoute = server.match(/app\.post\(\s*['"]\/api\/guest\/visits['"][\s\S]*?\n\);/)?.[0] || '';
+  assert.ok(createVisitRoute.includes('authenticate'), 'guest entry route must require sign-in');
+  assert.ok(createVisitRoute.includes("requirePermission('guest.entry')"), 'guest entry route needs the guest.entry permission');
+  assert.match(api, /guestEntry\(payload: \{ fullName: string; plate: string \}\): Promise<\{ visit: GuestVisit \}>/);
+  assert.match(api, /request<\{ visit: GuestVisit \}>\('\/guest\/visits', \{[\s\S]*?method: 'POST'/);
 });
 
 
@@ -154,8 +145,6 @@ test('server modules parse without syntax errors', () => {
   const modules = [
     'index.mjs',
     'guest-repository.mjs',
-    'guest-registration-repository.mjs',
-    'guest-registration-validation.mjs',
     'guest-plate.mjs',
     'repository.mjs',
     'security-repository.mjs',
@@ -213,7 +202,7 @@ test('manual guest SQL exactly matches the additive guest table in the schema', 
 
 
 
-test('guest registration requests use a separate additive table and preserve existing visit records', () => {
+test('guest registration storage is retained without exposing self-registration routes', () => {
   assert.match(schema, /CREATE TABLE IF NOT EXISTS guest_registration_requests\s*\(/i);
   assert.match(schema, /national_id CHAR\(10\) NOT NULL/);
   assert.match(schema, /pending_key VARCHAR\(32\) NULL/);

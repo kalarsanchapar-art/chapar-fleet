@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '../../state/AppStore';
 import { api } from '../../lib/api';
 import type { GuestVisit, GuestVisitPage } from '../../types';
@@ -11,13 +11,13 @@ import { DataTable, type Column } from '../../components/ui/DataTable';
 import { Pagination } from '../../components/ui/Pagination';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Icon } from '../../components/ui/Icon';
+import { Modal } from '../../components/ui/Modal';
 import { toFaDigits } from '../../lib/digits';
 import { exportToExcel, printReport } from '../../lib/export';
 import {
   formatDuration,
   formatTehranDate,
   formatTehranTime,
-  guestEntryUrl,
   guestPeriodRange,
   guestPlateLabel,
   type GuestPeriod,
@@ -73,6 +73,11 @@ export function GuestReportPage() {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [exitingId, setExitingId] = useState('');
+  const [entryOpen, setEntryOpen] = useState(false);
+  const [entryName, setEntryName] = useState('');
+  const [entryPlate, setEntryPlate] = useState('');
+  const [entryError, setEntryError] = useState('');
+  const [entrySubmitting, setEntrySubmitting] = useState(false);
 
   useEffect(() => {
     if (!serverMode) {
@@ -207,6 +212,44 @@ export function GuestReportPage() {
     }
   };
 
+  const openEntryForm = () => {
+    setEntryName('');
+    setEntryPlate('');
+    setEntryError('');
+    setEntryOpen(true);
+  };
+
+  const closeEntryForm = () => {
+    if (!entrySubmitting) setEntryOpen(false);
+  };
+
+  const registerEntry = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setEntryError('');
+    const fullName = entryName.trim();
+    const plate = entryPlate.trim();
+    if (fullName.length < 3) {
+      setEntryError('نام و نام خانوادگی مهمان را کامل وارد کنید.');
+      return;
+    }
+    if (plate.length < 4) {
+      setEntryError('شماره پلاک خودرو را کامل وارد کنید.');
+      return;
+    }
+
+    setEntrySubmitting(true);
+    try {
+      await api.guestEntry({ fullName, plate });
+      notify(`ورود مهمان ${fullName} ثبت شد.`, 'ok');
+      setEntryOpen(false);
+      setRevision((value) => value + 1);
+    } catch (error) {
+      setEntryError(error instanceof Error ? error.message : 'ثبت ورود مهمان انجام نشد.');
+    } finally {
+      setEntrySubmitting(false);
+    }
+  };
+
   const columns: Column<GuestVisit>[] = [
       {
         key: 'name',
@@ -307,9 +350,11 @@ export function GuestReportPage() {
         subtitle="جستجو، فیلتر و خروجی کامل ورود و خروج خودروهای مهمان"
         actions={
           <>
-            <Button size="sm" icon="login" onClick={() => window.open(guestEntryUrl(), '_blank', 'noopener')}>
-              فرم ثبت مهمان
-            </Button>
+            {can('guest.entry') ? (
+              <Button size="sm" variant="primary" icon="login" onClick={openEntryForm}>
+                ثبت ورود مهمان
+              </Button>
+            ) : null}
             <Button size="sm" icon="download" onClick={() => void handleExcel()} disabled={exporting}>
               {exporting ? 'در حال آماده‌سازی…' : 'اکسل'}
             </Button>
@@ -453,7 +498,7 @@ export function GuestReportPage() {
             <EmptyState
               icon="users"
               title="رکوردی با این فیلترها یافت نشد"
-              text="بازه تاریخ یا فیلترها را تغییر دهید، یا ثبت ورود مهمان را بررسی کنید."
+              text={can('guest.entry') ? 'برای مراجعه تازه از دکمه «ثبت ورود مهمان» استفاده کنید.' : 'بازه تاریخ یا فیلترها را تغییر دهید.'}
             />
           }
         />
@@ -468,13 +513,57 @@ export function GuestReportPage() {
         />
       </section>
 
-      <div className="guest-report__hint">
-        <Icon name="info" size={15} />
-        <span>
-          آدرس فرم عمومی ثبت مهمان: <code dir="ltr">{guestEntryUrl()}</code> — این آدرس را می‌توانید روی دستگاه گیت
-          باز کنید؛ مهمان به هیچ بخش داخلی دسترسی ندارد.
-        </span>
-      </div>
+      <Modal
+        open={entryOpen}
+        title="ثبت ورود مهمان"
+        subtitle="ورود توسط کاربر سامانه ثبت می‌شود؛ زمان ورود از ساعت سرور گرفته خواهد شد."
+        onClose={closeEntryForm}
+        footer={
+          <>
+            <Button variant="ghost" onClick={closeEntryForm} disabled={entrySubmitting}>انصراف</Button>
+            <Button
+              type="submit"
+              form="guest-entry-form"
+              variant="primary"
+              icon="login"
+              disabled={entrySubmitting}
+            >
+              {entrySubmitting ? 'در حال ثبت…' : 'ثبت ورود'}
+            </Button>
+          </>
+        }
+      >
+        <form id="guest-entry-form" className="guest-entry-form" onSubmit={registerEntry}>
+          {entryError ? (
+            <div className="notice notice--danger" role="alert">
+              <Icon name="warning" size={16} />
+              <span>{entryError}</span>
+            </div>
+          ) : null}
+          <Field label="نام و نام خانوادگی مهمان" required htmlFor="guest-entry-name">
+            <Input
+              id="guest-entry-name"
+              value={entryName}
+              onChange={(event) => setEntryName(event.target.value)}
+              maxLength={160}
+              autoFocus
+            />
+          </Field>
+          <Field label="شماره پلاک خودرو" required htmlFor="guest-entry-plate" hint="مثال: ۱۲ ب ۳۴۵ — ایران ۱۱">
+            <Input
+              id="guest-entry-plate"
+              value={entryPlate}
+              onChange={(event) => setEntryPlate(event.target.value)}
+              maxLength={32}
+              spellCheck={false}
+            />
+          </Field>
+          <div className="guest-entry-form__note">
+            <Icon name="clock" size={15} />
+            <span>زمان ورود به‌صورت خودکار توسط سامانه ثبت می‌شود.</span>
+          </div>
+        </form>
+      </Modal>
     </>
   );
 }

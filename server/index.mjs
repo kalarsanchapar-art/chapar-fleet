@@ -19,8 +19,6 @@ import { databaseHint, ensureSchema } from './migrate.mjs';
 import { ROLE_IDS } from './permissions.mjs';
 import * as securityRepo from './security-repository.mjs';
 import * as guestRepo from './guest-repository.mjs';
-import * as guestRegistrationRepo from './guest-registration-repository.mjs';
-import { isGuestRegistrationStatus, isValidGregorianDate, validateGuestRegistration } from './guest-registration-validation.mjs';
 import * as adminManagement from './admin-management.mjs';
 import { createVehicleImportPreview, confirmVehicleImport } from './vehicle-import.mjs';
 import { UPLOAD_DIR, backupArchive, backupExists, createBackup, listBackups } from './backups.mjs';
@@ -122,19 +120,6 @@ const sensitiveActionLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 12,
   message: 'تعداد تلاش‌های عملیات حساس زیاد است؛ چند دقیقه بعد دوباره تلاش کنید.',
-});
-
-/** فرم عمومی ثبت مهمان؛ سقف نسبتاً باز چون ممکن است چند مهمان از یک شبکه بیایند. */
-const guestEntryLimiter = createRateLimiter({
-  windowMs: 10 * 60 * 1000,
-  max: 80,
-  message: 'تعداد ثبت‌های ورود مهمان از این شبکه زیاد است؛ چند دقیقه بعد دوباره تلاش کنید.',
-});
-
-const guestRegistrationLimiter = createRateLimiter({
-  windowMs: 15 * 60 * 1000,
-  max: 25,
-  message: 'تعداد درخواست‌های ثبت‌نام از این شبکه زیاد است؛ کمی بعد دوباره تلاش کنید.',
 });
 
 const loginGuard = createLoginGuard();
@@ -295,91 +280,6 @@ app.get(
         message: databaseHint(error),
       });
     }
-  }),
-);
-
-/* ── ثبت ورود مهمان: بخش عمومی (بدون ورود و بدون هیچ دسترسی داخلی) ──
-   تنها دو مسیر عمومی این ماژول فعال است: خواندن برند سامانه و ثبت فرم.
-   هیچ داده‌ای از مهمانان دیگر و هیچ اطلاعات داخلی برگردانده نمی‌شود.
-   ───────────────────────────────────────────────────────────── */
-
-app.get(
-  '/api/public/guest-info',
-  route(async (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try {
-      res.json(await guestRepo.getPublicGuestInfo());
-    } catch (error) {
-      if (error?.code) {
-        console.error('[chapar-guest] دریافت اطلاعات عمومی ناموفق بود:', error.code, error.sqlMessage || error.message || '');
-        fail(res, 'صفحه ثبت مهمان موقتاً در دسترس نیست.', 503);
-        return;
-      }
-      throw error;
-    }
-  }),
-);
-
-app.post(
-  '/api/public/guest-entry',
-  guestEntryLimiter,
-  route(async (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try {
-      await guestRepo.createGuestVisit({
-        fullName: sanitizeText(req.body?.fullName, 160),
-        plate: sanitizeText(req.body?.plate, 32),
-      });
-    } catch (error) {
-      /* خطای دیتابیس با جزئیات فنی به مهمان نمایش داده نمی‌شود؛ فقط در ترمینال سرور ثبت می‌شود. */
-      if (error?.code) {
-        console.error('[chapar-guest] خطای دیتابیس:', error.code, error.sqlMessage || error.message || '');
-        fail(res, 'ثبت اطلاعات انجام نشد؛ چند لحظه بعد دوباره تلاش کنید.', 503);
-        return;
-      }
-      throw error;
-    }
-    /* مهمان فقط پیام موفقیت می‌گیرد؛ هیچ سابقه یا داده‌ای به او نشان داده نمی‌شود. */
-    res.status(201).json({ ok: true, message: 'ثبت اطلاعات با موفقیت انجام شد.' });
-  }),
-);
-
-app.post(
-  '/api/public/guest-registration',
-  guestRegistrationLimiter,
-  route(async (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    const message = 'درخواست شما ثبت شد و در انتظار بررسی است.';
-    /* فیلد تله برای ربات‌ها؛ پاسخ عمومی مشابه ثبت موفق است و داده‌ای ذخیره نمی‌شود. */
-    if (sanitizeText(req.body?.website, 120)) {
-      res.status(201).json({ ok: true, message });
-      return;
-    }
-
-    try {
-      const payload = validateGuestRegistration({
-        firstName: sanitizeText(req.body?.firstName, 80),
-        lastName: sanitizeText(req.body?.lastName, 80),
-        nationalId: sanitizeText(req.body?.nationalId, 20),
-        mobile: sanitizeText(req.body?.mobile, 24),
-        organization: sanitizeText(req.body?.organization, 160),
-        visitReason: sanitizeText(req.body?.visitReason, 1000),
-        hostUnit: sanitizeText(req.body?.hostUnit, 160),
-        visitDate: sanitizeText(req.body?.visitDate, 10),
-        visitTime: sanitizeText(req.body?.visitTime, 5),
-        notes: sanitizeText(req.body?.notes, 2000),
-      });
-      await guestRegistrationRepo.createGuestRegistrationRequest(payload);
-    } catch (error) {
-      if (error?.code) {
-        /* جزئیات خطا و داده‌های هویتی در لاگ عمومی ثبت نمی‌شوند. */
-        console.error('[chapar-guest-registration] database write failed:', String(error.code));
-        fail(res, 'ثبت درخواست انجام نشد؛ چند لحظه بعد دوباره تلاش کنید.', 503);
-        return;
-      }
-      throw error;
-    }
-    res.status(201).json({ ok: true, message });
   }),
 );
 
@@ -1070,7 +970,30 @@ app.patch(
   }),
 );
 
-/* ── گزارش و ثبت خروج خودروهای مهمان (کاربران داخلی دارای مجوز) ── */
+/* ── گزارش و ثبت ورود و خروج خودروهای مهمان (کاربران مجاز) ── */
+
+app.post(
+  '/api/guest/visits',
+  authenticate,
+  requirePermission('guest.entry'),
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    try {
+      const visit = await guestRepo.createGuestVisit({
+        fullName: sanitizeText(req.body?.fullName, 160),
+        plate: sanitizeText(req.body?.plate, 32),
+      }, req.actor);
+      res.status(201).json({ visit });
+    } catch (error) {
+      if (error?.code) {
+        console.error('[chapar-guest] ثبت ورود ناموفق بود:', error.code);
+        fail(res, 'ثبت ورود مهمان انجام نشد؛ چند لحظه بعد دوباره تلاش کنید.', 503);
+        return;
+      }
+      throw error;
+    }
+  }),
+);
 
 function guestDateFilter(value) {
   const date = sanitizeText(value, 10);
@@ -1101,61 +1024,6 @@ app.get(
         pageSize: Number.parseInt(String(req.query?.pageSize || '20'), 10),
       }),
     );
-  }),
-);
-
-app.get(
-  '/api/guest/registrations',
-  authenticate,
-  requirePermission('guest.registrations.manage'),
-  route(async (req, res) => {
-    res.setHeader('Cache-Control', 'private, no-store');
-    const status = sanitizeText(req.query?.status, 16);
-    const dateFrom = sanitizeText(req.query?.dateFrom, 10);
-    const dateTo = sanitizeText(req.query?.dateTo, 10);
-    if (status && !isGuestRegistrationStatus(status)) throw new Error('وضعیت فیلتر معتبر نیست.');
-    if ((dateFrom && !isValidGregorianDate(dateFrom)) || (dateTo && !isValidGregorianDate(dateTo))) {
-      throw new Error('قالب تاریخ فیلتر معتبر نیست.');
-    }
-    res.json(await guestRegistrationRepo.listGuestRegistrationRequests({
-      search: sanitizeText(req.query?.search, 120),
-      status,
-      dateFrom,
-      dateTo,
-      page: Number.parseInt(String(req.query?.page || '1'), 10),
-      pageSize: Number.parseInt(String(req.query?.pageSize || '20'), 10),
-    }));
-  }),
-);
-
-app.get(
-  '/api/guest/registrations/:id',
-  authenticate,
-  requirePermission('guest.registrations.manage'),
-  route(async (req, res) => {
-    res.setHeader('Cache-Control', 'private, no-store');
-    const request = await guestRegistrationRepo.getGuestRegistrationRequest(req.params.id);
-    if (!request) {
-      fail(res, 'درخواست مهمان پیدا نشد.', 404);
-      return;
-    }
-    res.json({ request });
-  }),
-);
-
-app.patch(
-  '/api/guest/registrations/:id/status',
-  authenticate,
-  requirePermission('guest.registrations.manage'),
-  route(async (req, res) => {
-    res.setHeader('Cache-Control', 'private, no-store');
-    const status = sanitizeText(req.body?.status, 16);
-    if (!isGuestRegistrationStatus(status)) {
-      fail(res, 'وضعیت درخواست معتبر نیست.');
-      return;
-    }
-    const request = await guestRegistrationRepo.updateGuestRegistrationRequestStatus(req.params.id, status, req.actor);
-    res.json({ request });
   }),
 );
 

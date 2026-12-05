@@ -1,11 +1,6 @@
 import type {
   BackupInfo,
   Database,
-  GuestEntryInfo,
-  GuestRegistrationListPage,
-  GuestRegistrationPayload,
-  GuestRegistrationRequest,
-  GuestRegistrationStatus,
   GuestVisit,
   GuestVisitPage,
   MailInbox,
@@ -409,16 +404,12 @@ export const api = {
 
   /* ── ثبت ورود مهمان ─────────────────────────────────────── */
 
-  /** اطلاعات عمومی فرم مهمان؛ بدون توکن و بدون هیچ داده داخلی. */
-  guestInfo(): Promise<GuestEntryInfo> {
-    return request<GuestEntryInfo>('/public/guest-info', {}, { includeToken: false });
-  },
-  /** ثبت فرم مهمان؛ زمان ورود را سرور تعیین می‌کند. */
-  submitGuestEntry(payload: { fullName: string; plate: string }): Promise<{ ok: boolean; message: string }> {
-    return request<{ ok: boolean; message: string }>('/public/guest-entry', {
+  /** ثبت ورود مهمان توسط کاربر مجاز؛ زمان ورود از ساعت سرور گرفته می‌شود. */
+  guestEntry(payload: { fullName: string; plate: string }): Promise<{ visit: GuestVisit }> {
+    return request<{ visit: GuestVisit }>('/guest/visits', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }, { includeToken: false });
+    });
   },
   guestVisits(filters: Record<string, string | number>): Promise<GuestVisitPage> {
     const params = new URLSearchParams();
@@ -433,27 +424,4 @@ export const api = {
       body: JSON.stringify({}),
     });
   },
-  submitGuestRegistration(payload: GuestRegistrationPayload & { website?: string }): Promise<{ ok: boolean; message: string }> {
-    return request<{ ok: boolean; message: string }>('/public/guest-registration', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }, { includeToken: false });
-  },
-  guestRegistrationRequests(filters: Record<string, string | number>): Promise<GuestRegistrationListPage> {
-    const params = new URLSearchParams();
-    Object.entries(filters).forEach(([key, value]) => {
-      if (String(value)) params.set(key, String(value));
-    });
-    return request<GuestRegistrationListPage>(`/guest/registrations?${params.toString()}`);
-  },
-  guestRegistration(id: string): Promise<{ request: GuestRegistrationRequest }> {
-    return request<{ request: GuestRegistrationRequest }>(`/guest/registrations/${encodeURIComponent(id)}`);
-  },
-  updateGuestRegistrationStatus(id: string, status: GuestRegistrationStatus): Promise<{ request: GuestRegistrationRequest }> {
-    return request<{ request: GuestRegistrationRequest }>(`/guest/registrations/${encodeURIComponent(id)}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    });
-  },
-
 };

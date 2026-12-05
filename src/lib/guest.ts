@@ -86,8 +86,3 @@ export function guestPlateLabel(visit: { plateText: string }): string {
   return visit.plateText ? toFaDigits(visit.plateText) : '—';
 }
 
-/** آدرس عمومی فرم ثبت مهمان برای استفاده روی دستگاه گیت. */
-export function guestEntryUrl(): string {
-  const { origin, pathname } = window.location;
-  return `${origin}${pathname}#/guest`;
-}

@@ -8,10 +8,10 @@ import {
 } from './guest-plate.mjs';
 
 /* ─────────────────────────────────────────────────────────────
-   ماژول «ثبت ورود مهمان»
-   هر مراجعه یک رکورد مستقل در جدول guest_visits است. زمان ورود و
-   خروج همیشه از ساعت سرور گرفته می‌شود و ورودی مهمان یا کاربر در آن
-   نقشی ندارد. سوابق قبلی هیچ‌گاه حذف نمی‌شوند.
+   ماژول «ثبت ورود و خروج مهمان»
+   هر مراجعه یک رکورد مستقل در جدول guest_visits است. ورود و خروج
+   فقط توسط کاربران مجاز ثبت می‌شود و زمان‌ها از ساعت سرور می‌آیند.
+   سوابق قبلی هیچ‌گاه حذف نمی‌شوند.
    ───────────────────────────────────────────────────────────── */
 
 /** اختلاف ساعت تهران با UTC (از ۱۴۰۱ ساعت تابستانی اعمال نمی‌شود). */
@@ -63,27 +63,8 @@ const mapVisit = (row) => {
   };
 };
 
-/** اطلاعات عمومی صفحه ثبت مهمان؛ فقط برند سامانه و ساعت سرور. */
-export async function getPublicGuestInfo() {
-  const rows = await query(
-    'SELECT company_name, system_name, logo_letter, logo_data_url FROM app_settings WHERE id = 1',
-  );
-  const row = rows[0] || {};
-  return {
-    serverTime: new Date().toISOString(),
-    timeZone: 'Asia/Tehran',
-    companyName: row.company_name || 'شرکت کالا رسان چاپار',
-    systemName: row.system_name || 'سامانه پایش ناوگان',
-    logoLetter: row.logo_letter || 'چ',
-    logoDataUrl: row.logo_data_url || '',
-  };
-}
-
-/**
- * ثبت ورود مهمان — بدون حساب کاربری و بدون هیچ دسترسی داخلی.
- * پلاکی که خودروی آن هنوز داخل مجموعه است دوباره پذیرفته نمی‌شود.
- */
-export async function createGuestVisit({ fullName, plate }) {
+/** ثبت ورود توسط کاربر مجاز؛ پلاک داخل مجموعه دوباره پذیرفته نمی‌شود. */
+export async function createGuestVisit({ fullName, plate }, actor) {
   const name = String(fullName || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   if (name.length < 3) throw new Error('نام و نام خانوادگی را کامل وارد کنید.');
   if (!/[\p{L}]/u.test(name)) throw new Error('نام و نام خانوادگی را با حروف وارد کنید.');
@@ -105,7 +86,7 @@ export async function createGuestVisit({ fullName, plate }) {
         `INSERT INTO guest_visits
           (id, full_name, plate_key, plate_text, plate_left, plate_letter, plate_right, plate_region,
            entry_at, exit_at, exit_by_id, exit_by_name, source, open_plate, created_at)
-         VALUES (?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,'guest',?,?)`,
+         VALUES (?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,'staff',?,?)`,
         [
           id,
           name,
@@ -129,7 +110,7 @@ export async function createGuestVisit({ fullName, plate }) {
   }
 
   await addLog(
-    { id: 'system', fullName: 'سامانه' },
+    actor,
     'guest.entry',
     `ثبت ورود مهمان ${name} با پلاک ${normalized.text}`,
     'guest',

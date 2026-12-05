@@ -1,4 +1,4 @@
-import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider } from './state/AppStore';
 import { ToastHost } from './components/ui/ToastHost';
 import { RequireAuth } from './components/guards/RequireAuth';
@@ -19,10 +19,7 @@ import { RolesPage } from './features/admin/RolesPage';
 import { ActivityLogsPage } from './features/admin/ActivityLogsPage';
 import { SettingsPage } from './features/admin/SettingsPage';
 import { SecurityPage } from './features/security/SecurityPage';
-import { GuestEntryPage } from './features/guest/GuestEntryPage';
 import { GuestReportPage } from './features/guest/GuestReportPage';
-import { GuestRegistrationPage } from './features/guest/GuestRegistrationPage';
-import { GuestRegistrationsPage } from './features/guest/GuestRegistrationsPage';
 import { BackupsPage } from './features/admin/BackupsPage';
 import { ConfidentialInspectionsPage } from './features/admin/ConfidentialInspectionsPage';
 import { RequirePrimaryAdmin } from './components/guards/RequirePrimaryAdmin';
@@ -127,14 +124,6 @@ function AppRoutes() {
               }
             />
             <Route
-              path="guest/registrations"
-              element={
-                <RequirePermission permission="guest.registrations.manage">
-                  <GuestRegistrationsPage />
-                </RequirePermission>
-              }
-            />
-            <Route
               path="admin/backups"
               element={
                 <RequirePermission permission="admin.backup">
@@ -191,23 +180,13 @@ function AppRoutes() {
   );
 }
 
-/* صفحه عمومی مهمان بیرون از AppProvider است؛ وضعیت راه‌اندازی و پیام‌های داخلی سامانه به مهمان نشان داده نمی‌شود. */
-function Root() {
-  const { pathname } = useLocation();
-  if (pathname === '/guest') return <GuestEntryPage />;
-  if (pathname === '/guest-registration') return <GuestRegistrationPage />;
-  return (
-    <AppProvider>
-      <AppRoutes />
-      <ToastHost />
-    </AppProvider>
-  );
-}
-
 export default function App() {
   return (
     <HashRouter>
-      <Root />
+      <AppProvider>
+        <AppRoutes />
+        <ToastHost />
+      </AppProvider>
     </HashRouter>
   );
 }

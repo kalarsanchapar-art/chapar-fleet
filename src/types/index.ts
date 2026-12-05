@@ -25,8 +25,8 @@ export type Permission =
   | 'security.lines.manage'
   | 'security.violations.manage'
   | 'guest.view'
-  | 'guest.exit'
-  | 'guest.registrations.manage';
+  | 'guest.entry'
+  | 'guest.exit';
 
 
 export type RolePermissions = Record<RoleId, Permission[]>;
@@ -437,58 +437,5 @@ export interface GuestVisitPage {
   stats: GuestVisitStats;
 }
 
-/** اطلاعات عمومی فرم ثبت مهمان؛ بدون هیچ داده داخلی سامانه */
-export interface GuestEntryInfo {
-  serverTime: string;
-  timeZone: string;
-  companyName: string;
-  systemName: string;
-  logoLetter: string;
-  logoDataUrl: string;
-}
 
 
-
-
-export type GuestRegistrationStatus = 'pending' | 'approved' | 'rejected';
-
-export interface GuestRegistrationPayload {
-  firstName: string;
-  lastName: string;
-  nationalId: string;
-  mobile: string;
-  organization: string;
-  visitReason: string;
-  hostUnit: string;
-  visitDate: string;
-  visitTime: string;
-  notes: string;
-}
-
-export interface GuestRegistrationSummary {
-  id: string;
-  firstName: string;
-  lastName: string;
-  organization: string;
-  visitDate: string;
-  visitTime: string;
-  status: GuestRegistrationStatus;
-  submittedAt: string;
-}
-
-export interface GuestRegistrationRequest extends GuestRegistrationSummary {
-  nationalId: string;
-  mobile: string;
-  visitReason: string;
-  hostUnit: string;
-  notes: string;
-  reviewedAt: string | null;
-  reviewedByName: string;
-}
-
-export interface GuestRegistrationListPage {
-  requests: GuestRegistrationSummary[];
-  total: number;
-  page: number;
-  pageSize: number;
-}

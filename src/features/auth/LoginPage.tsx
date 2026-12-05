@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { useApp } from '../../state/AppStore';
 import { Button } from '../../components/ui/Button';
 import { Field, Input } from '../../components/ui/Field';
@@ -106,10 +106,6 @@ export function LoginPage() {
               {submitting ? 'در حال ورود…' : 'ورود به سامانه'}
             </Button>
           </div>
-
-          <Link className="login__guest-link" to="/guest-registration">
-            ثبت‌نام مهمانان
-          </Link>
 
           <div className="login__secure">
             <Icon name="shield" size={15} />

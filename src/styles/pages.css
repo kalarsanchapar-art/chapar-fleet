@@ -1131,204 +1131,25 @@
   color: var(--ink-500);
 }
 
-.guest-report__hint {
+.guest-entry-form {
+  display: grid;
+  gap: 16px;
+}
+
+.guest-entry-form__note {
   display: flex;
-  gap: 8px;
   align-items: flex-start;
-  margin-top: 14px;
+  gap: 8px;
+  color: var(--ink-500);
   font-size: 12px;
-  line-height: 1.9;
-  color: var(--ink-500);
+  line-height: 1.8;
 }
 
-.guest-report__hint .icon {
+.guest-entry-form__note .icon {
   flex: 0 0 auto;
-  margin-top: 2px;
-}
-
-.guest-report__hint code {
-  font-family: var(--font);
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-xs);
-  padding: 1px 6px;
-  direction: ltr;
-  display: inline-block;
+  margin-top: 3px;
 }
 
 
 
-/* ── ثبت‌نام عمومی مهمانان و مدیریت درخواست‌ها ──────────────── */
 
-.login__guest-link {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  margin-top: 14px;
-  padding: 10px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--brand-700);
-  font-weight: 700;
-  text-decoration: none;
-  transition: border-color 0.18s ease, background 0.18s ease;
-}
-
-.login__guest-link:hover,
-.login__guest-link:focus-visible {
-  border-color: var(--brand-500);
-  background: var(--blue-50);
-  outline: none;
-}
-
-.guest--registration {
-  align-items: flex-start;
-}
-
-.guest__card--registration {
-  max-width: 780px;
-}
-
-.guest-registration__form {
-  display: grid;
-  gap: 16px;
-}
-
-.guest-registration__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.guest-registration__field--wide {
-  grid-column: 1 / -1;
-}
-
-.guest-registration__message {
-  margin-bottom: 0;
-}
-
-.guest-registration__honeypot {
-  position: absolute;
-  inset-inline-start: -10000px;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-}
-
-.guest-registration__success {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  padding: 20px 8px;
-  text-align: center;
-}
-
-.guest-registration__back {
-  display: inline-flex;
-  margin-top: 14px;
-  color: var(--brand-700);
-  font-size: 12.5px;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.guest-registration__back:hover {
-  text-decoration: underline;
-}
-
-.guest-registration-admin__filters {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.guest-registration-admin__count {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 14px;
-  color: var(--ink-500);
-  font-size: 12.5px;
-}
-
-.guest-registration-admin__actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.guest-registration-admin__status {
-  min-width: 132px;
-}
-
-.guest-registration-admin__details {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.guest-registration-admin__details > div {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-}
-
-.guest-registration-admin__details span {
-  color: var(--ink-500);
-  font-size: 11.5px;
-}
-
-.guest-registration-admin__details strong {
-  overflow-wrap: anywhere;
-  color: var(--ink-900);
-  font-size: 13px;
-  font-weight: 700;
-  white-space: pre-wrap;
-}
-
-.guest-registration-admin__detail-wide {
-  grid-column: 1 / -1;
-}
-
-@media (max-width: 760px) {
-  .guest-registration-admin__filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 560px) {
-  .guest-registration__grid,
-  .guest-registration-admin__filters,
-  .guest-registration-admin__details {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .guest-registration__field--wide,
-  .guest-registration-admin__detail-wide {
-    grid-column: auto;
-  }
-
-  .guest-registration-admin__actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .guest-registration-admin__status {
-    min-width: 0;
-    width: 100%;
-  }
-
-  .guest-registration-admin__count {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-}
