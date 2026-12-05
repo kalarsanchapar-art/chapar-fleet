@@ -107,12 +107,16 @@ export function isServerConfigured(): boolean {
   return true;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  options: { includeToken?: boolean } = {},
+): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
   };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (options.includeToken !== false && token) headers.Authorization = `Bearer ${token}`;
 
   let response: Response;
   try {
@@ -403,14 +407,14 @@ export const api = {
 
   /** اطلاعات عمومی فرم مهمان؛ بدون توکن و بدون هیچ داده داخلی. */
   guestInfo(): Promise<GuestEntryInfo> {
-    return request<GuestEntryInfo>('/public/guest-info');
+    return request<GuestEntryInfo>('/public/guest-info', {}, { includeToken: false });
   },
   /** ثبت فرم مهمان؛ زمان ورود را سرور تعیین می‌کند. */
   submitGuestEntry(payload: { fullName: string; plate: string }): Promise<{ ok: boolean; message: string }> {
     return request<{ ok: boolean; message: string }>('/public/guest-entry', {
       method: 'POST',
       body: JSON.stringify(payload),
-    });
+    }, { includeToken: false });
   },
   guestVisits(filters: Record<string, string | number>): Promise<GuestVisitPage> {
     const params = new URLSearchParams();

@@ -299,7 +299,16 @@ app.get(
   '/api/public/guest-info',
   route(async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.json(await guestRepo.getPublicGuestInfo());
+    try {
+      res.json(await guestRepo.getPublicGuestInfo());
+    } catch (error) {
+      if (error?.code) {
+        console.error('[chapar-guest] دریافت اطلاعات عمومی ناموفق بود:', error.code, error.sqlMessage || error.message || '');
+        fail(res, 'صفحه ثبت مهمان موقتاً در دسترس نیست.', 503);
+        return;
+      }
+      throw error;
+    }
   }),
 );
 
@@ -308,10 +317,20 @@ app.post(
   guestEntryLimiter,
   route(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    await guestRepo.createGuestVisit({
-      fullName: sanitizeText(req.body?.fullName, 160),
-      plate: sanitizeText(req.body?.plate, 32),
-    });
+    try {
+      await guestRepo.createGuestVisit({
+        fullName: sanitizeText(req.body?.fullName, 160),
+        plate: sanitizeText(req.body?.plate, 32),
+      });
+    } catch (error) {
+      /* خطای دیتابیس با جزئیات فنی به مهمان نمایش داده نمی‌شود؛ فقط در ترمینال سرور ثبت می‌شود. */
+      if (error?.code) {
+        console.error('[chapar-guest] خطای دیتابیس:', error.code, error.sqlMessage || error.message || '');
+        fail(res, 'ثبت اطلاعات انجام نشد؛ چند لحظه بعد دوباره تلاش کنید.', 503);
+        return;
+      }
+      throw error;
+    }
     /* مهمان فقط پیام موفقیت می‌گیرد؛ هیچ سابقه یا داده‌ای به او نشان داده نمی‌شود. */
     res.status(201).json({ ok: true, message: 'ثبت اطلاعات با موفقیت انجام شد.' });
   }),

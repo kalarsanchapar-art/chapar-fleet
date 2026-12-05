@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useApp } from '../../state/AppStore';
 import { api } from '../../lib/api';
 import type { GuestEntryInfo } from '../../types';
 import { Button } from '../../components/ui/Button';
@@ -13,9 +12,11 @@ import { Icon } from '../../components/ui/Icon';
    ───────────────────────────────────────────────────────────── */
 
 const SUCCESS_MESSAGE = 'ثبت اطلاعات با موفقیت انجام شد.';
+const RESET_AFTER_MS = 8000;
+const DEFAULT_COMPANY = 'شرکت کالا رسان چاپار';
+const DEFAULT_SYSTEM = 'سامانه پایش ناوگان';
 
 export function GuestEntryPage() {
-  const { settings } = useApp();
   const [info, setInfo] = useState<GuestEntryInfo | null>(null);
   const [reachable, setReachable] = useState<boolean | null>(null);
   const [fullName, setFullName] = useState('');
@@ -41,9 +42,16 @@ export function GuestEntryPage() {
     };
   }, []);
 
-  const companyName = info?.companyName || settings.companyName;
-  const systemName = info?.systemName || settings.systemName;
-  const logo = info ? info.logoDataUrl || info.logoLetter : settings.logoDataUrl || settings.logoLetter;
+  /* پس از پیام موفقیت، فرم برای مهمان بعدی خالی و آماده می‌شود. */
+  useEffect(() => {
+    if (!done) return undefined;
+    const timer = window.setTimeout(() => setDone(false), RESET_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [done]);
+
+  const companyName = info?.companyName || DEFAULT_COMPANY;
+  const systemName = info?.systemName || DEFAULT_SYSTEM;
+  const logo = info ? info.logoDataUrl || info.logoLetter : 'چ';
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -73,6 +81,21 @@ export function GuestEntryPage() {
     }
   };
 
+  if (done) {
+    return (
+      <div className="guest">
+        <section className="guest__card guest__card--done">
+          <div className="guest__success" role="status" aria-live="polite">
+            <div className="guest__success-icon">
+              <Icon name="check" size={26} />
+            </div>
+            <div className="guest__success-text">{SUCCESS_MESSAGE}</div>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="guest">
       <section className="guest__card">
@@ -89,15 +112,7 @@ export function GuestEntryPage() {
           اگر با خودروی شخصی یا خودروی دیگر برای انجام کار وارد محوطه می‌شوید، نام و شماره پلاک خودرو را ثبت کنید.
         </p>
 
-        {done ? (
-          <div className="guest__success" role="status" aria-live="polite">
-            <div className="guest__success-icon">
-              <Icon name="check" size={26} />
-            </div>
-            <div className="guest__success-text">{SUCCESS_MESSAGE}</div>
-          </div>
-        ) : (
-          <form className="guest__form" onSubmit={submit} autoComplete="off">
+        <form className="guest__form" onSubmit={submit} autoComplete="off">
             {reachable === false ? (
               <div className="notice notice--warn" role="alert">
                 <Icon name="info" size={16} />
@@ -154,7 +169,6 @@ export function GuestEntryPage() {
               <span>تاریخ و ساعت ورود به‌صورت خودکار توسط سامانه و به وقت تهران ثبت می‌شود.</span>
             </div>
           </form>
-        )}
 
         <div className="guest__foot">
           <Icon name="shield" size={14} />

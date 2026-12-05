@@ -509,6 +509,10 @@ MAIL_ENCRYPTION_KEY=یک-کلید-تصادفی-بلند
 (`CREATE TABLE IF NOT EXISTS`) و به هیچ جدول یا رکورد قبلی دست نمی‌زند. این جدول در
 پشتیبان‌گیری کامل هم گنجانده شده است.
 
+اگر کاربر دیتابیس اجازه ساخت جدول ندارد، فایل `samples/guest-visits-manual.sql` را یک‌بار در پنل
+دیتابیس اجرا کنید. این فایل فقط `CREATE TABLE IF NOT EXISTS` دارد و داده‌های موجود را تغییر
+نمی‌دهد.
+
 **مسیرهای API:**
 
 - عمومی: `GET /api/public/guest-info` و `POST /api/public/guest-entry`

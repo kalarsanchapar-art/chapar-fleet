@@ -1,4 +1,4 @@
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppProvider } from './state/AppStore';
 import { ToastHost } from './components/ui/ToastHost';
 import { RequireAuth } from './components/guards/RequireAuth';
@@ -31,13 +31,10 @@ function HomeRoute() {
   return can('dashboard.view') ? <DashboardPage /> : <Navigate to="/security" replace />;
 }
 
-export default function App() {
+function AppRoutes() {
   return (
-    <HashRouter>
-      <AppProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/guest" element={<GuestEntryPage />} />
 
           <Route
             element={
@@ -181,8 +178,25 @@ export default function App() {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-        <ToastHost />
-      </AppProvider>
+  );
+}
+
+/* صفحه عمومی مهمان بیرون از AppProvider است؛ وضعیت راه‌اندازی و پیام‌های داخلی سامانه به مهمان نشان داده نمی‌شود. */
+function Root() {
+  const { pathname } = useLocation();
+  if (pathname === '/guest') return <GuestEntryPage />;
+  return (
+    <AppProvider>
+      <AppRoutes />
+      <ToastHost />
+    </AppProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <HashRouter>
+      <Root />
     </HashRouter>
   );
 }

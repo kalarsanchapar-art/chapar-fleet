@@ -10,7 +10,9 @@ const sidebar = read('../src/components/layout/Sidebar.tsx');
 const permissions = read('../src/lib/permissions.ts');
 const serverPermissions = read('./permissions.mjs');
 const server = read('./index.mjs');
+const api = read('../src/lib/api.ts');
 const schema = read('./schema.sql');
+const manualGuestSql = read('../samples/guest-visits-manual.sql');
 const migrations = read('./migrate.mjs');
 
 function routeBlock(path) {
@@ -116,8 +118,13 @@ test('security permissions and the guard role remain aligned between client and 
 
 
 test('guest entry is public and outside sign-in, while other guest APIs stay protected', () => {
-  assert.ok(app.includes('<Route path="/guest" element={<GuestEntryPage />} />'), 'missing public guest entry route');
-  assert.ok(app.indexOf('path="/guest"') < app.indexOf('<RequireAuth>'), 'guest entry must sit outside the signed-in shell');
+  assert.ok(app.includes("if (pathname === '/guest') return <GuestEntryPage />;"), 'missing public guest entry route');
+  assert.ok(app.indexOf("pathname === '/guest'") < app.indexOf('<AppProvider>'), 'guest entry must render before the app state provider');
+  const guestEntry = read('../src/features/guest/GuestEntryPage.tsx');
+  assert.doesNotMatch(guestEntry, /useApp/, 'public guest page must not depend on app state');
+  assert.match(api, /if \(options\.includeToken !== false && token\) headers\.Authorization/);
+  assert.match(api, /guestInfo\(\): Promise<GuestEntryInfo> \{\s*return request<GuestEntryInfo>\('\/public\/guest-info', \{\}, \{ includeToken: false \}\);/);
+  assert.match(api, /submitGuestEntry\([\s\S]*?\{ includeToken: false \}\);/);
 
   for (const path of ['/api/public/guest-info', '/api/public/guest-entry']) {
     const block = routeBlock(path);
@@ -150,4 +157,43 @@ test('server modules parse without syntax errors', () => {
       stdio: 'pipe',
     });
   }
+});
+
+
+/**
+ * سازگاری Migration: فقط تغییرات افزایشی مجاز است. هر CREATE باید IF NOT EXISTS باشد،
+ * و هیچ دستور مخرب روی داده‌های موجود در schema یا Migration نباشد.
+ */
+test('schema and migrations are additive: IF NOT EXISTS only, no destructive statements', () => {
+  const creates = [...schema.matchAll(/CREATE TABLE\s+(IF NOT EXISTS\s+)?(\w+)/gi)];
+  assert.ok(creates.length > 0, 'schema has no CREATE TABLE statements');
+  for (const match of creates) {
+    assert.ok(match[1], `CREATE TABLE ${match[2]} must use IF NOT EXISTS`);
+  }
+
+  const combined = `${schema}\n${migrations}`;
+  assert.doesNotMatch(combined, /\bDROP\s+(TABLE|DATABASE|COLUMN|INDEX|KEY)\b/i);
+  assert.doesNotMatch(combined, /\bTRUNCATE\b/i);
+  assert.doesNotMatch(combined, /\bDELETE\s+FROM\b/i);
+  assert.doesNotMatch(combined, /\bRENAME\s+(TABLE|COLUMN)\b/i);
+  assert.doesNotMatch(combined, /\bMODIFY\s+COLUMN\b/i);
+  assert.doesNotMatch(combined, /\bCHANGE\s+COLUMN\b/i);
+});
+
+
+
+test('manual guest SQL exactly matches the additive guest table in the schema', () => {
+  const statement = (source) => source.match(
+    /CREATE TABLE IF NOT EXISTS guest_visits\s*\([\s\S]*?\)\s*ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;/i,
+  )?.[0].replace(/\s+/g, ' ').trim();
+  const schemaTable = statement(schema);
+  const manualTable = statement(manualGuestSql);
+
+  assert.ok(schemaTable, 'guest_visits table is missing from the application schema');
+  assert.ok(manualTable, 'manual SQL must create guest_visits with IF NOT EXISTS');
+  assert.equal(manualTable, schemaTable, 'manual SQL must match the application schema exactly');
+
+  const manualStatements = manualGuestSql.replace(/^\s*--.*$/gm, '').split(';').map((sql) => sql.trim()).filter(Boolean);
+  assert.equal(manualStatements.length, 1, 'manual SQL must contain only one statement');
+  assert.match(manualStatements[0], /^CREATE TABLE IF NOT EXISTS guest_visits\b/i);
 });

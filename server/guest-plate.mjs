@@ -58,22 +58,6 @@ function normalizeLetters(value) {
     .replace(/[\u200c\u200d\u200e\u200f]/g, '');
 }
 
-function findPersianLetter(text) {
-  for (const char of text) {
-    if (PERSIAN_LETTERS.includes(char)) return char;
-  }
-  return '';
-}
-
-function findLatinLetter(text) {
-  const lettersOnly = normalizeLetters(text).toLowerCase().replace(/[^a-z]/g, '');
-  if (!lettersOnly) return '';
-  for (const [latin, persian] of LATIN_ALIASES) {
-    if (lettersOnly.includes(latin)) return persian;
-  }
-  return '';
-}
-
 /**
  * پلاک را به شکل استاندارد تبدیل می‌کند.
  * key  → کلید یکتا برای جلوگیری از ثبت تکراری (مثل «12ب34511»)
@@ -83,46 +67,42 @@ export function normalizeGuestPlate(input) {
   const cleaned = normalizeLetters(toLatinDigits(input))
     .replace(/ایران/gi, ' ')
     .replace(/\biran\b/gi, ' ')
-    .replace(/[^0-9a-zA-Z\u0600-\u06FF]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  const digits = (cleaned.match(/[0-9]/g) || []).join('');
-  const letter = findPersianLetter(cleaned) || findLatinLetter(cleaned);
+    .toLowerCase();
+  const compact = cleaned.replace(/[^0-9a-z\u0600-\u06FF]/g, '');
+  const digits = (compact.match(/[0-9]/g) || []).join('');
+  const match = compact.match(/^(\d{2})([^\d]+)(\d{5})$/u);
 
   let left = '';
+  let letter = '';
   let right = '';
   let region = '';
-  if (digits.length >= 7) {
-    left = digits.slice(0, 2);
-    right = digits.slice(2, 5);
-    region = digits.slice(5, 7);
-  } else if (digits.length >= 5) {
-    left = digits.slice(0, 2);
-    right = digits.slice(2, 5);
-  } else if (digits.length >= 2) {
-    left = digits.slice(0, 2);
-    right = digits.slice(2);
-  } else if (digits.length === 1) {
-    right = digits;
+  if (match) {
+    const [, prefix, letterToken, suffix] = match;
+    left = prefix;
+    right = suffix.slice(0, 3);
+    region = suffix.slice(3, 5);
+    if (letterToken.length === 1 && PERSIAN_LETTERS.includes(letterToken)) {
+      letter = letterToken;
+    } else {
+      const latinAlias = LATIN_ALIASES.find(([latin]) => latin === letterToken);
+      letter = latinAlias?.[1] || '';
+    }
   }
 
-  const compact = cleaned.toLowerCase().replace(/[^0-9a-z\u0600-\u06FF]/g, '');
-  const key = letter && (left || right) ? `${left}${letter}${right}${region}` : compact;
-  const text =
-    letter && left && right
-      ? `${left} ${letter} ${right}${region ? ` — ایران ${region}` : ''}`
-      : cleaned || key;
+  const valid = Boolean(match && letter && digits.length === 7);
+  const key = valid ? `${left}${letter}${right}${region}` : compact;
+  const text = valid
+    ? `${left} ${letter} ${right} — ایران ${region}`
+    : cleaned.replace(/\s+/g, ' ').trim();
 
   return {
     key: String(key || '').slice(0, 32),
-    text: String(text || '').slice(0, 80),
+    text: String(text || key).slice(0, 80),
     left,
     letter,
     right,
     region,
     digits,
-    /* پلاک کامل: دو رقم، یک حرف، سه رقم و کد ایران (دو رقم). کد ایران برای یکتایی ضروری است. */
-    valid: Boolean(letter) && left.length === 2 && right.length === 3 && region.length === 2,
+    valid,
   };
 }

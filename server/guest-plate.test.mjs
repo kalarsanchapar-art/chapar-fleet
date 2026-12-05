@@ -27,3 +27,16 @@ test('a plate without a letter is rejected', () => {
 test('empty input is rejected', () => {
   assert.equal(normalizeGuestPlate('').valid, false);
 });
+
+test('extra digits or letters make the plate invalid instead of being silently ignored', () => {
+  for (const plate of [
+    '123 ب 345 11',
+    '12 ب 345 111',
+    '12 ب 345 110',
+    '12 بج 345 11',
+    '12 bb 345 11',
+    '12 ب 345 11x',
+  ]) {
+    assert.equal(normalizeGuestPlate(plate).valid, false, `accepted malformed plate: ${plate}`);
+  }
+});
