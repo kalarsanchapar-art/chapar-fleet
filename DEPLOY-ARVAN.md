@@ -51,6 +51,13 @@
 
 پورت سرویس باید با `PORT=8080` یکی باشد (در Dockerfile هم ۸۰۸۰ است).
 
+اگر در پنل به‌جای ساخت از مخزن GitHub، Image آماده انتخاب می‌کنید، Registry مقصد **Docker Hub** است و نام کامل تصویر این است:
+
+- تگ متغیر: `docker.io/chaparplus/chapar-fleet:latest`
+- تگ ثابت هر نسخه: `docker.io/chaparplus/chapar-fleet:sha-<full-github-commit-sha>` (پس از موفق‌شدن Typecheck، تست‌ها و Push در GitHub Actions)
+
+برای بازتولید نسخه‌ای مشخص، تگ `sha-...` همان کامیت را انتخاب کنید؛ به `latest` تکیه نکنید. این مخزن ایمیج را به رجیستری آروان Push نمی‌کند.
+
 ---
 
 ## ۳) متغیرهای محیطی
@@ -209,6 +216,8 @@ git push        # از سیستم خودتان
 | «ساختار دیتابیس به‌روز نیست» | `DB_AUTO_SCHEMA=0` یا دسترسی ALTER نیست | `DB_AUTO_SCHEMA=1` یا `npm run db:setup` |
 | صفحه سفید، کانتینر سالم | فایل‌های build سرو نشده‌اند | لاگ را ببینید؛ Dockerfile خودش `dist` می‌سازد |
 | «این دامنه اجازه دسترسی به API را ندارد» | `ALLOWED_ORIGINS` دامنه را ندارد | دامنه را با `https://` اضافه و Redeploy کنید |
+| `ImagePullBackOff` یا `manifest unknown` | رجیستری/نام Image/تگ اشتباه است یا تگ هنوز Push نشده | رجیستری را Docker Hub و Image را `docker.io/chaparplus/chapar-fleet:sha-<commit>` بگذارید؛ سبزشدن Build و Push را در Actions تأیید کنید |
+| `Multi-Attach` برای Volume | دیسک هنوز به Pod/Node قبلی متصل است | Podها و رویدادها را بررسی کنید؛ همان دیسک را از بخش «دیسک» جدا و دوباره متصل کنید. دیسک/PVC را حذف یا جایگزین نکنید؛ این عملیات برنامه را راه‌اندازی مجدد می‌کند |
 | خطای `AADSTS…` در اوت‌لوک | تنظیم Azure | کد را در صفحه ایمیل ترجمه می‌کند |
 | گواهی SSL صادر نمی‌شود | رکورد DNS هنوز منتشر نشده | با `nslookup` رکورد را چک کنید |
 
