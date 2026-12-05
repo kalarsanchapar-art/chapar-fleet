@@ -13,7 +13,7 @@ const TABLES = [
   ['role_permissions', 'role_id, permission'], ['app_settings', 'id'], ['mail_accounts', 'user_id'],
   ['security_lines', 'id'], ['security_shifts', 'id'], ['security_gate_events', 'id'],
   ['security_violations', 'id'], ['internal_notifications', 'id'], ['vehicle_photos', 'id'],
-  ['security_attachments', 'id'], ['guest_visits', 'id'],
+  ['security_attachments', 'id'], ['guest_visits', 'id'], ['guest_registration_requests', 'id'],
 ];
 
 async function writeTableSnapshot(table, orderBy, directory) {

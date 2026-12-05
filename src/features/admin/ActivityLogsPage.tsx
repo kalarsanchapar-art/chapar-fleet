@@ -39,6 +39,7 @@ const ACTION_LABELS: Record<ActivityAction, string> = {
   'security.attachment': 'بارگذاری پیوست حراست',
   'guest.entry': 'ثبت ورود مهمان',
   'guest.exit': 'ثبت خروج مهمان',
+  'guest.registration.status': 'تغییر وضعیت درخواست مهمان',
   'backup.create': 'ساخت نسخه پشتیبان',
 };
 
@@ -67,6 +68,7 @@ const ACTION_TONES: Record<ActivityAction, 'ok' | 'info' | 'warn' | 'danger' | '
   'security.attachment': 'info',
   'guest.entry': 'info',
   'guest.exit': 'ok',
+  'guest.registration.status': 'warn',
   'backup.create': 'neutral',
 };
 

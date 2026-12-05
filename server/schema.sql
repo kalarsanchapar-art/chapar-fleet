@@ -280,3 +280,34 @@ CREATE TABLE IF NOT EXISTS guest_visits (
   KEY idx_guest_visits_exit (exit_at),
   KEY idx_guest_visits_name (full_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+
+-- ── درخواست ثبت‌نام مهمان (جدا از گزارش ورود و خروج خودرو) ───────
+-- هر درخواست مستقل است؛ فقط یک درخواست در انتظار برای هر کد ملی و تاریخ مراجعه مجاز است.
+CREATE TABLE IF NOT EXISTS guest_registration_requests (
+  id VARCHAR(64) NOT NULL,
+  first_name VARCHAR(80) NOT NULL,
+  last_name VARCHAR(80) NOT NULL,
+  national_id CHAR(10) NOT NULL,
+  mobile VARCHAR(16) NOT NULL,
+  organization VARCHAR(160) NOT NULL,
+  visit_reason VARCHAR(1000) NOT NULL,
+  host_unit VARCHAR(160) NOT NULL,
+  visit_date DATE NOT NULL,
+  visit_time TIME NOT NULL,
+  notes VARCHAR(2000) NOT NULL DEFAULT '',
+  status VARCHAR(16) NOT NULL DEFAULT 'pending',
+  pending_key VARCHAR(32) NULL,
+  reviewed_by_id VARCHAR(64) NULL,
+  reviewed_by_name VARCHAR(160) NULL,
+  reviewed_at DATETIME NULL,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_guest_registration_pending (pending_key),
+  KEY idx_guest_registration_status_date (status, visit_date),
+  KEY idx_guest_registration_national_date (national_id, visit_date),
+  KEY idx_guest_registration_mobile (mobile),
+  KEY idx_guest_registration_name (last_name, first_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

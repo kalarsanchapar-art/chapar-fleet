@@ -25,7 +25,8 @@ export type Permission =
   | 'security.lines.manage'
   | 'security.violations.manage'
   | 'guest.view'
-  | 'guest.exit';
+  | 'guest.exit'
+  | 'guest.registrations.manage';
 
 
 export type RolePermissions = Record<RoleId, Permission[]>;
@@ -171,6 +172,7 @@ export type ActivityAction =
   | 'vehicle.import'
   | 'guest.entry'
   | 'guest.exit'
+  | 'guest.registration.status'
   | 'backup.create';
 
 
@@ -193,6 +195,7 @@ export interface ActivityLog {
     | 'security'
     | 'vehicle_import'
     | 'guest'
+    | 'guest_registration'
     | 'backup';
 
   entityId: string;
@@ -444,3 +447,48 @@ export interface GuestEntryInfo {
   logoDataUrl: string;
 }
 
+
+
+
+export type GuestRegistrationStatus = 'pending' | 'approved' | 'rejected';
+
+export interface GuestRegistrationPayload {
+  firstName: string;
+  lastName: string;
+  nationalId: string;
+  mobile: string;
+  organization: string;
+  visitReason: string;
+  hostUnit: string;
+  visitDate: string;
+  visitTime: string;
+  notes: string;
+}
+
+export interface GuestRegistrationSummary {
+  id: string;
+  firstName: string;
+  lastName: string;
+  organization: string;
+  visitDate: string;
+  visitTime: string;
+  status: GuestRegistrationStatus;
+  submittedAt: string;
+}
+
+export interface GuestRegistrationRequest extends GuestRegistrationSummary {
+  nationalId: string;
+  mobile: string;
+  visitReason: string;
+  hostUnit: string;
+  notes: string;
+  reviewedAt: string | null;
+  reviewedByName: string;
+}
+
+export interface GuestRegistrationListPage {
+  requests: GuestRegistrationSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+}

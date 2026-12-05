@@ -2,6 +2,10 @@ import type {
   BackupInfo,
   Database,
   GuestEntryInfo,
+  GuestRegistrationListPage,
+  GuestRegistrationPayload,
+  GuestRegistrationRequest,
+  GuestRegistrationStatus,
   GuestVisit,
   GuestVisitPage,
   MailInbox,
@@ -429,4 +433,27 @@ export const api = {
       body: JSON.stringify({}),
     });
   },
+  submitGuestRegistration(payload: GuestRegistrationPayload & { website?: string }): Promise<{ ok: boolean; message: string }> {
+    return request<{ ok: boolean; message: string }>('/public/guest-registration', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, { includeToken: false });
+  },
+  guestRegistrationRequests(filters: Record<string, string | number>): Promise<GuestRegistrationListPage> {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (String(value)) params.set(key, String(value));
+    });
+    return request<GuestRegistrationListPage>(`/guest/registrations?${params.toString()}`);
+  },
+  guestRegistration(id: string): Promise<{ request: GuestRegistrationRequest }> {
+    return request<{ request: GuestRegistrationRequest }>(`/guest/registrations/${encodeURIComponent(id)}`);
+  },
+  updateGuestRegistrationStatus(id: string, status: GuestRegistrationStatus): Promise<{ request: GuestRegistrationRequest }> {
+    return request<{ request: GuestRegistrationRequest }>(`/guest/registrations/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  },
+
 };

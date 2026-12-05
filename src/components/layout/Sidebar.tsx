@@ -41,6 +41,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/mail', label: 'ایمیل سازمانی', icon: 'mail', permission: 'mail.view', showMail: true },
       { to: '/security', label: 'حراست و تردد', icon: 'shield', permission: 'security.view' },
       { to: '/guest/visits', label: 'ورود و خروج مهمانان', icon: 'users', permission: 'guest.view' },
+      { to: '/guest/registrations', label: 'مدیریت مهمانان', icon: 'users', permission: 'guest.registrations.manage' },
     ],
   },
   {

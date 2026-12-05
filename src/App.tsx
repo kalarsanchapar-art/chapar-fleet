@@ -21,6 +21,8 @@ import { SettingsPage } from './features/admin/SettingsPage';
 import { SecurityPage } from './features/security/SecurityPage';
 import { GuestEntryPage } from './features/guest/GuestEntryPage';
 import { GuestReportPage } from './features/guest/GuestReportPage';
+import { GuestRegistrationPage } from './features/guest/GuestRegistrationPage';
+import { GuestRegistrationsPage } from './features/guest/GuestRegistrationsPage';
 import { BackupsPage } from './features/admin/BackupsPage';
 import { ConfidentialInspectionsPage } from './features/admin/ConfidentialInspectionsPage';
 import { RequirePrimaryAdmin } from './components/guards/RequirePrimaryAdmin';
@@ -125,6 +127,14 @@ function AppRoutes() {
               }
             />
             <Route
+              path="guest/registrations"
+              element={
+                <RequirePermission permission="guest.registrations.manage">
+                  <GuestRegistrationsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
               path="admin/backups"
               element={
                 <RequirePermission permission="admin.backup">
@@ -185,6 +195,7 @@ function AppRoutes() {
 function Root() {
   const { pathname } = useLocation();
   if (pathname === '/guest') return <GuestEntryPage />;
+  if (pathname === '/guest-registration') return <GuestRegistrationPage />;
   return (
     <AppProvider>
       <AppRoutes />

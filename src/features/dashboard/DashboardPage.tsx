@@ -63,6 +63,7 @@ const ACTION_ICONS: Record<ActivityAction, IconName> = {
   'security.attachment': 'file',
   'guest.entry': 'login',
   'guest.exit': 'logout',
+  'guest.registration.status': 'users',
   'backup.create': 'download',
 };
 

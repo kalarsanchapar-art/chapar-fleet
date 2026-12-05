@@ -17,6 +17,7 @@ export const ALL_PERMISSIONS = [
   'security.violations.manage',
   'guest.view',
   'guest.exit',
+  'guest.registrations.manage',
   'admin.users',
   'admin.roles',
   'admin.logs',
