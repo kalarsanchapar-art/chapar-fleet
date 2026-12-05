@@ -1147,9 +1147,14 @@ app.get(
   '/api/mail/callback',
   route(async (req, res) => {
     const { code, error, error_description: errorDescription } = req.query || {};
-    const fallback = `${mail.appOrigin()}/#/mail`;
     const state = verifyOAuthState(String(req.query?.state || ''));
-    const target = `${(state && state.origin) || mail.appOrigin()}/#/mail`;
+    /* مقصد بازگشت: اول دامنهٔ ثبت‌شده در وضعیت امضاشده، بعد همان
+       دامنه‌ای که مرورگر در آن است (دامنهٔ Redirect URI در Azure).
+       APP_ORIGIN به‌عنوان مقصد استفاده نمی‌شود تا اگر روی سرور اشتباه
+       تنظیم شده باشد، کاربر به http روی IP خام فرستاده نشود. */
+    const self = `${req.protocol}://${req.get('host')}`.replace(/\/+$/, '');
+    const target = `${(state && state.origin) || self}/#/mail`;
+    const fallback = `${self}/#/mail`;
 
     if (error) {
       const hint = aadstsCode(errorDescription) || sanitizeText(error, 40);
