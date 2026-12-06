@@ -11,6 +11,7 @@ import { DataTable, type Column } from '../../components/ui/DataTable';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { InspectionDetailModal } from '../inspections/InspectionDetailModal';
 import { VehicleFormModal } from './VehicleFormModal';
+import { VehicleBarcodeCard } from './VehicleBarcodeCard';
 import { formatDateKey, formatDateTime } from '../../lib/dates';
 import {
   EQUIPMENT_KEYS,
@@ -289,6 +290,8 @@ export function VehicleDetailPage() {
           </div>
         </div>
       </section>
+
+      <VehicleBarcodeCard vehicle={vehicle} />
 
       <section className="grid-4" style={{ marginBottom: 16 }}>
         <StatCard

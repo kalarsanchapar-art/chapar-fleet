@@ -24,6 +24,7 @@ export type Permission =
   | 'security.events.manage'
   | 'security.lines.manage'
   | 'security.violations.manage'
+  | 'security.review'
   | 'guest.view'
   | 'guest.entry'
   | 'guest.exit';
@@ -65,6 +66,8 @@ export interface Plate {
 
 export interface Vehicle {
   id: string;
+  /** شناسه بارکد اختصاصی خودرو؛ یک‌بار ساخته می‌شود و تغییر نمی‌کند. */
+  barcode?: string;
   plate: Plate;
   driverName: string;
   ownerName: string;
@@ -168,6 +171,10 @@ export type ActivityAction =
   | 'security.line'
   | 'security.shift'
   | 'security.attachment'
+  | 'security.vehicle.entry'
+  | 'security.vehicle.exit'
+  | 'security.vehicle.correction'
+  | 'security.vehicle.correction.review'
   | 'vehicle.photo'
   | 'vehicle.import'
   | 'guest.entry'
@@ -439,3 +446,90 @@ export interface GuestVisitPage {
 
 
 
+
+
+/* ── نسخه ۲٫۰ — تردد خودرو با بارکد اختصاصی ─────────────────── */
+
+/** وضعیت حضور خودرو: داخل مجموعه یا خارج آن */
+export type VehicleVisitStatus = 'inside' | 'exited';
+
+/** خودرویی که با اسکن بارکد شناسایی شده است */
+export interface SecurityVehicleCard {
+  id: string;
+  barcode: string;
+  plate: Plate;
+  /** پلاک استانداردشده برای نمایش و چاپ، مثل «۱۲ ب ۳۴۵ — ایران ۱۱» */
+  plateText: string;
+  driverName: string;
+  ownerName: string;
+  active: boolean;
+  photoCount: number;
+}
+
+/** یک بار حضور خودرو: ورود و خروج همان مراجعه */
+export interface VehicleGateVisit {
+  id: string;
+  vehicleId: string;
+  barcode: string;
+  plate: Plate;
+  plateText: string;
+  driverName: string;
+  ownerName: string;
+  /** زمان ورود؛ همیشه از ساعت سرور */
+  entryAt: string;
+  /** زمان خروج؛ تا وقتی خودرو داخل مجموعه است خالی است */
+  exitAt: string | null;
+  status: VehicleVisitStatus;
+  durationMinutes: number | null;
+  source: string;
+  destination: string;
+  notes: string;
+  entryByName: string;
+  exitByName: string;
+}
+
+/** نتیجه اسکن بارکد؛ جهت تردد از وضعیت فعلی خودرو تعیین می‌شود */
+export interface VehicleScanResult {
+  vehicle: SecurityVehicleCard;
+  state: VehicleVisitStatus;
+  openVisit: VehicleGateVisit | null;
+  lastVisit: VehicleGateVisit | null;
+  /** مبدأها و مقصدهای پرتکرار برای پیشنهاد در فرم */
+  places: { sources: string[]; destinations: string[] };
+  serverTime: string;
+}
+
+export interface VehicleVisitPage {
+  visits: VehicleGateVisit[];
+  total: number;
+  page: number;
+  pageSize: number;
+  stats: {
+    insideCount: number;
+    entriesInRange: number;
+    exitsInRange: number;
+  };
+  serverTime: string;
+}
+
+export interface VehicleVisitRecordResult {
+  direction: 'entry' | 'exit';
+  visit: VehicleGateVisit;
+  scan: VehicleScanResult;
+}
+
+/** درخواست اصلاح رکورد تردد؛ رکورد اصلی تغییر نمی‌کند */
+export interface VehicleVisitCorrection {
+  id: string;
+  visitId: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  requestedByName: string;
+  createdAt: string;
+  reviewedByName: string;
+  reviewedAt: string | null;
+  reviewNote: string;
+  plateText: string;
+  entryAt: string;
+  exitAt: string | null;
+}

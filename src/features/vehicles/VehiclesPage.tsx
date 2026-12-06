@@ -91,6 +91,8 @@ export function VehiclesPage() {
       if (!normalized) return true;
       const { vehicle } = row;
       if (plateMatchesVehicle(vehicle.plate, query)) return true;
+      /* جستجو با شناسه بارکد اختصاصی خودرو (نسخه ۲٫۰) */
+      if (vehicle.barcode && compactSearch(vehicle.barcode).includes(normalized)) return true;
       return compactSearch(
         `${vehicle.driverName} ${vehicle.ownerName} ${vehicle.cameraAsset} ${vehicle.gpsAsset}`,
       ).includes(normalized);
@@ -387,7 +389,7 @@ export function VehiclesPage() {
             <SearchField
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="جستجو: پلاک، راننده، مالک یا شماره اموال"
+              placeholder="جستجو: پلاک، راننده، مالک، شماره اموال یا شناسه بارکد"
               aria-label="جستجوی خودرو"
             />
           </div>

@@ -9,6 +9,7 @@ import { Badge, VehicleStatusBadge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { DataTable, type Column } from '../../components/ui/DataTable';
 import { Button } from '../../components/ui/Button';
+import { Modal } from '../../components/ui/Modal';
 import {
   addDaysKey,
   dateKeyOfIso,
@@ -61,6 +62,10 @@ const ACTION_ICONS: Record<ActivityAction, IconName> = {
   'vehicle.photo': 'camera',
   'vehicle.import': 'file',
   'security.attachment': 'file',
+  'security.vehicle.entry': 'login',
+  'security.vehicle.exit': 'logout',
+  'security.vehicle.correction': 'warning',
+  'security.vehicle.correction.review': 'check',
   'guest.entry': 'login',
   'guest.exit': 'logout',
   'guest.registration.status': 'users',
@@ -75,6 +80,7 @@ interface Row {
 export function DashboardPage() {
   const { vehicles, inspections, logs, today, can, serverMode } = useApp();
   const [securityAlerts, setSecurityAlerts] = useState<SecurityViolation[]>([]);
+  const [mockupOpen, setMockupOpen] = useState(false);
 
   useEffect(() => {
     if (!serverMode || !can('security.view')) {
@@ -186,6 +192,11 @@ export function DashboardPage() {
         subtitle={`وضعیت بازرسی ${toFaDigits(liveVehicles.length)} خودروی ثبت‌شده در سامانه`}
         actions={
           <>
+            {can('admin.settings') ? (
+              <Button variant="outline" icon="dashboard" onClick={() => setMockupOpen(true)}>
+                طرح پیشنهادی
+              </Button>
+            ) : null}
             {can('plate.view') ? (
               <Link to="/plate-search" className="btn btn--outline">
                 <Icon name="search" size={16} />
@@ -491,6 +502,22 @@ export function DashboardPage() {
           )}
         </div>
       </section>
+
+      <Modal
+        open={mockupOpen}
+        title="پیش‌نمایش طرح پیشنهادی داشبورد"
+        subtitle="این نمونه صرفاً برای نمایش ظاهر است و اطلاعات آن نمایشی است."
+        onClose={() => setMockupOpen(false)}
+        size="lg"
+      >
+        <a href="/dashboard-appearance-mockup.svg" target="_blank" rel="noreferrer">
+          <img
+            src="/dashboard-appearance-mockup.svg"
+            alt="نمونه طرح پیشنهادی داشبورد پایش ناوگان"
+            style={{ width: '100%', height: 'auto', display: 'block', borderRadius: 12, border: '1px solid var(--line)' }}
+          />
+        </a>
+      </Modal>
     </>
   );
 }

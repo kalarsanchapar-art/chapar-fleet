@@ -14,6 +14,11 @@ import type {
   SecurityEventPage,
   SecurityVehicle,
   SecurityViolation,
+  VehicleGateVisit,
+  VehicleScanResult,
+  VehicleVisitCorrection,
+  VehicleVisitPage,
+  VehicleVisitRecordResult,
 } from '../types';
 import type {
   VehicleImportCandidate,
@@ -166,6 +171,23 @@ async function authorizedBlob(path: string): Promise<Blob> {
   return response.blob();
 }
 
+/** پاسخ متنی (مثل SVG بارکد) با همان خطاهای خوانا. */
+async function authorizedText(path: string): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}${path}`, {
+      headers: { Accept: 'image/svg+xml,text/plain', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
+  } catch {
+    throw new ApiError('ارتباط با سرور برقرار نشد.', 0);
+  }
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as { message?: string } | null;
+    throw new ApiError(payload?.message || 'دریافت بارکد انجام نشد.', response.status);
+  }
+  return response.text();
+}
+
 async function downloadFile(path: string, fileName: string): Promise<void> {
   const blob = await authorizedBlob(path);
   const url = URL.createObjectURL(blob);
@@ -176,6 +198,16 @@ async function downloadFile(path: string, fileName: string): Promise<void> {
   anchor.click();
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** فیلترهای خالی از نشانی حذف می‌شوند تا گزارش‌ها تمیز بمانند. */
+function filtersToQuery(filters: Record<string, string | number>): string {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (String(value)) params.set(key, String(value));
+  });
+  const text = params.toString();
+  return text ? `?${text}` : '';
 }
 
 export interface ServerProbe {
@@ -429,5 +461,73 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({}),
     });
+  },
+
+  /* ── نسخه ۲٫۰: تردد خودرو با بارکد اختصاصی ──────────────── */
+
+  /** شناسایی خودرو با بارکد؛ جهت تردد و وضعیت فعلی هم برمی‌گردد. */
+  securityScan(code: string): Promise<VehicleScanResult> {
+    return request<VehicleScanResult>(`/security/scan?code=${encodeURIComponent(code)}`);
+  },
+  /** ثبت ورود یا خروج؛ جهت و زمان را سرور تعیین می‌کند. */
+  securityVehicleVisit(payload: {
+    code: string;
+    source?: string;
+    destination?: string;
+    notes?: string;
+  }): Promise<VehicleVisitRecordResult> {
+    return request<VehicleVisitRecordResult>('/security/vehicle-visits', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  securityVehicleExit(visitId: string): Promise<{ visit: VehicleGateVisit }> {
+    return request<{ visit: VehicleGateVisit }>(
+      `/security/vehicle-visits/${encodeURIComponent(visitId)}/exit`,
+      { method: 'POST', body: JSON.stringify({}) },
+    );
+  },
+  securityVehicleVisits(filters: Record<string, string | number>): Promise<VehicleVisitPage> {
+    return request<VehicleVisitPage>(`/security/vehicle-visits${filtersToQuery(filters)}`);
+  },
+  securityInsideVehicles(): Promise<{ visits: VehicleGateVisit[]; serverTime: string }> {
+    return request<{ visits: VehicleGateVisit[]; serverTime: string }>('/security/inside');
+  },
+  securityVehicleCorrections(
+    filters: Record<string, string | number>,
+  ): Promise<{ requests: VehicleVisitCorrection[]; serverTime: string }> {
+    return request<{ requests: VehicleVisitCorrection[]; serverTime: string }>(
+      `/security/correction-requests${filtersToQuery(filters)}`,
+    );
+  },
+  securityCreateVehicleCorrection(
+    visitId: string,
+    reason: string,
+  ): Promise<{ request: VehicleVisitCorrection }> {
+    return request<{ request: VehicleVisitCorrection }>(
+      `/security/vehicle-visits/${encodeURIComponent(visitId)}/correction-requests`,
+      { method: 'POST', body: JSON.stringify({ reason }) },
+    );
+  },
+  securityReviewVehicleCorrection(
+    id: string,
+    status: 'approved' | 'rejected',
+    note: string,
+  ): Promise<{ request: VehicleVisitCorrection }> {
+    return request<{ request: VehicleVisitCorrection }>(
+      `/security/correction-requests/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify({ status, note }) },
+    );
+  },
+  /** تصویر SVG بارکد اختصاصی خودرو (برای نمایش، چاپ و تبدیل به PNG). */
+  vehicleBarcode(id: string): Promise<Blob> {
+    return authorizedBlob(`/vehicles/${encodeURIComponent(id)}/barcode.svg`);
+  },
+  vehicleBarcodeSvg(id: string): Promise<string> {
+    return authorizedText(`/vehicles/${encodeURIComponent(id)}/barcode.svg`);
+  },
+  /** برچسب PDF بارکد برای چاپ و نصب روی خودرو. */
+  vehicleBarcodePdf(id: string): Promise<Blob> {
+    return authorizedBlob(`/vehicles/${encodeURIComponent(id)}/barcode.pdf`);
   },
 };

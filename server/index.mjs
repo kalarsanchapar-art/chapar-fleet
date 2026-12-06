@@ -22,6 +22,7 @@ import * as guestRepo from './guest-repository.mjs';
 import * as adminManagement from './admin-management.mjs';
 import { createVehicleImportPreview, confirmVehicleImport } from './vehicle-import.mjs';
 import { UPLOAD_DIR, backupArchive, backupExists, createBackup, listBackups } from './backups.mjs';
+import { barcodePdf, barcodeSvg } from './vehicle-barcode.mjs';
 import {
   assertSecureConfig,
   createLoginGuard,
@@ -969,6 +970,178 @@ app.patch(
   route(async (req, res) => {
     await securityRepo.markNotificationRead(req.params.id, req.actor.id);
     res.json({ data: await securityRepo.getSecurityBootstrap(req.actor.id) });
+  }),
+);
+
+/* ── نسخه ۲٫۰: اسکن بارکد خودرو و ثبت خودکار ورود و خروج ────── */
+
+/** فیلتر تاریخ به شکل YYYY-MM-DD؛ مقدار نامعتبر خطای روشن می‌دهد. */
+function visitDateFilter(value) {
+  const date = sanitizeText(value, 10);
+  if (!date) return '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('قالب تاریخ فیلتر معتبر نیست.');
+  const parsed = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+    throw new Error('قالب تاریخ فیلتر معتبر نیست.');
+  }
+  return date;
+}
+
+/** شناسایی خودرو با بارکد اختصاصی؛ اطلاعات از دیتابیس خوانده می‌شود. */
+app.get(
+  '/api/security/scan',
+  authenticate,
+  requirePermission('security.view'),
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(await securityRepo.lookupVehicleByBarcode(sanitizeText(req.query?.code, 60)));
+  }),
+);
+
+/** ثبت ورود یا خروج خودرو؛ جهت تردد و زمان از سرور تعیین می‌شود. */
+app.post(
+  '/api/security/vehicle-visits',
+  authenticate,
+  requirePermission('security.events.manage'),
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const result = await securityRepo.recordVehicleGateVisit({
+      code: sanitizeText(req.body?.code, 60),
+      source: sanitizeText(req.body?.source, 120),
+      destination: sanitizeText(req.body?.destination, 120),
+      notes: sanitizeText(req.body?.notes, 1000),
+    }, req.actor);
+    res.status(201).json(result);
+  }),
+);
+
+/** ثبت خروج از فهرست خودروهای حاضر؛ رکورد اصلی همچنان قطعی است. */
+app.post(
+  '/api/security/vehicle-visits/:id/exit',
+  authenticate,
+  requirePermission('security.events.manage'),
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const visit = await securityRepo.registerVehicleGateExitByVisit(req.params.id, req.actor);
+    res.json({ visit });
+  }),
+);
+
+/** گزارش تردد خودروها؛ فقط خواندن، بدون امکان ویرایش یا حذف. */
+app.get(
+  '/api/security/vehicle-visits',
+  authenticate,
+  requirePermission('security.view'),
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(await securityRepo.listVehicleGateVisits({
+      plate: sanitizeText(req.query?.plate, 60),
+      source: sanitizeText(req.query?.source, 120),
+      destination: sanitizeText(req.query?.destination, 120),
+      status: sanitizeText(req.query?.status, 16),
+      from: visitDateFilter(req.query?.from),
+      to: visitDateFilter(req.query?.to),
+      page: Number.parseInt(String(req.query?.page || '1'), 10),
+      pageSize: Number.parseInt(String(req.query?.pageSize || '20'), 10),
+    }));
+  }),
+);
+
+/** خودروهای حاضر در مجموعه برای گزارش حراست. */
+app.get(
+  '/api/security/inside',
+  authenticate,
+  requirePermission('security.view'),
+  route(async (_req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(await securityRepo.listInsideVehicleVisits());
+  }),
+);
+
+/** درخواست اصلاح رکورد تردد؛ رکورد اصلی هیچ‌گاه تغییر نمی‌کند. */
+app.post(
+  '/api/security/vehicle-visits/:id/correction-requests',
+  authenticate,
+  requirePermission('security.view'),
+  route(async (req, res) => {
+    const request = await securityRepo.createVehicleVisitCorrection({
+      visitId: req.params.id,
+      reason: sanitizeText(req.body?.reason, 2000),
+    }, req.actor);
+    res.status(201).json({ request });
+  }),
+);
+
+app.get(
+  '/api/security/correction-requests',
+  authenticate,
+  requirePermission('security.view'),
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(await securityRepo.listVehicleVisitCorrections({
+      status: sanitizeText(req.query?.status, 16),
+    }));
+  }),
+);
+
+app.patch(
+  '/api/security/correction-requests/:id',
+  authenticate,
+  requirePermission('security.review'),
+  route(async (req, res) => {
+    const request = await securityRepo.reviewVehicleVisitCorrection(
+      req.params.id,
+      sanitizeText(req.body?.status, 16),
+      sanitizeText(req.body?.note, 1000),
+      req.actor,
+    );
+    res.json({ request });
+  }),
+);
+
+/** تصویر SVG بارکد اختصاصی خودرو (نمایش، چاپ و تبدیل به PNG در برنامه). */
+app.get(
+  '/api/vehicles/:id/barcode.svg',
+  authenticate,
+  requireAnyPermission('vehicles.view', 'security.view'),
+  route(async (req, res) => {
+    const info = await repo.vehicleBarcodeInfo(req.params.id);
+    if (!info) {
+      fail(res, 'خودرو یافت نشد.', 404);
+      return;
+    }
+    if (!info.barcode) {
+      fail(res, 'برای این خودرو بارکد ساخته نشده است؛ سرور را یک بار اجرا کنید.', 404);
+      return;
+    }
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'private, max-age=600');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(barcodeSvg(info.barcode, { plateText: info.plateText }));
+  }),
+);
+
+/** برچسب PDF بارکد برای چاپ و نصب روی خودرو (۷۰×۴۰ میلی‌متر). */
+app.get(
+  '/api/vehicles/:id/barcode.pdf',
+  authenticate,
+  requireAnyPermission('vehicles.view', 'security.view'),
+  route(async (req, res) => {
+    const info = await repo.vehicleBarcodeInfo(req.params.id);
+    if (!info) {
+      fail(res, 'خودرو یافت نشد.', 404);
+      return;
+    }
+    if (!info.barcode) {
+      fail(res, 'برای این خودرو بارکد ساخته نشده است؛ سرور را یک بار اجرا کنید.', 404);
+      return;
+    }
+    const pdf = barcodePdf(info.barcode, { title: 'CHAPAR FLEET' });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Cache-Control', 'private, max-age=600');
+    res.setHeader('Content-Disposition', `attachment; filename="chapar-barcode-${info.barcode}.pdf"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(pdf);
   }),
 );
 

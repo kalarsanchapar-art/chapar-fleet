@@ -15,6 +15,7 @@ export const ALL_PERMISSIONS = [
   'security.events.manage',
   'security.lines.manage',
   'security.violations.manage',
+  'security.review',
   'guest.view',
   'guest.entry',
   'guest.exit',
@@ -44,6 +45,7 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'security.events.manage',
     'security.lines.manage',
     'security.violations.manage',
+    'security.review',
     'admin.logs',
   ],
   inspector: [

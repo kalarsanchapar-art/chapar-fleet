@@ -311,3 +311,62 @@ CREATE TABLE IF NOT EXISTS guest_registration_requests (
   KEY idx_guest_registration_mobile (mobile),
   KEY idx_guest_registration_name (last_name, first_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+
+-- ── نسخه ۲٫۰ — ثبت تردد خودرو با بارکد اختصاصی ─────────────────
+-- هر خودرو یک شناسه بارکد یکتا در ستون vehicles.barcode_token دارد.
+-- هر رکورد تردد یک «بار حضور» است: ورود، و خروج همان بار.
+-- رکورد پس از ثبت قطعی است: حذف و ویرایش آن حتی برای مدیر سامانه
+-- با تریگرهای دیتابیس (در migrate.mjs) مسدود می‌شود.
+-- ستون open_vehicle فقط تا زمانی که خودرو داخل مجموعه است مقدار
+-- دارد؛ کلید یگانه آن از ثبت دو ورود باز برای یک خودرو جلوگیری
+-- می‌کند و با ثبت خروج NULL می‌شود.
+CREATE TABLE IF NOT EXISTS vehicle_gate_visits (
+  id VARCHAR(64) NOT NULL,
+  vehicle_id VARCHAR(64) NOT NULL,
+  barcode_token VARCHAR(48) NOT NULL,
+  plate_text VARCHAR(80) NOT NULL DEFAULT '',
+  plate_left VARCHAR(4) NOT NULL DEFAULT '',
+  plate_letter VARCHAR(4) NOT NULL DEFAULT '',
+  plate_right VARCHAR(4) NOT NULL DEFAULT '',
+  plate_region VARCHAR(4) NOT NULL DEFAULT '',
+  driver_name VARCHAR(160) NOT NULL DEFAULT '',
+  owner_name VARCHAR(160) NOT NULL DEFAULT '',
+  entry_at DATETIME NOT NULL,
+  exit_at DATETIME NULL,
+  source VARCHAR(120) NOT NULL DEFAULT '',
+  destination VARCHAR(120) NOT NULL DEFAULT '',
+  notes VARCHAR(1000) NOT NULL DEFAULT '',
+  entry_by_id VARCHAR(64) NOT NULL,
+  entry_by_name VARCHAR(160) NOT NULL,
+  exit_by_id VARCHAR(64) NULL,
+  exit_by_name VARCHAR(160) NULL,
+  open_vehicle VARCHAR(64) NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_vehicle_gate_visits_open (open_vehicle),
+  KEY idx_vehicle_gate_visits_vehicle (vehicle_id, entry_at),
+  KEY idx_vehicle_gate_visits_entry (entry_at),
+  KEY idx_vehicle_gate_visits_exit (exit_at),
+  KEY idx_vehicle_gate_visits_plate (plate_text)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- درخواست اصلاح رکورد تردد؛ خود رکورد اصلی هیچ‌گاه تغییر نمی‌کند
+-- و فقط درخواست با دلیل و تاریخچه بررسی نگهداری می‌شود.
+CREATE TABLE IF NOT EXISTS vehicle_visit_correction_requests (
+  id VARCHAR(64) NOT NULL,
+  visit_id VARCHAR(64) NOT NULL,
+  reason VARCHAR(2000) NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'pending',
+  requested_by_id VARCHAR(64) NOT NULL,
+  requested_by_name VARCHAR(160) NOT NULL,
+  created_at DATETIME NOT NULL,
+  reviewed_by_id VARCHAR(64) NULL,
+  reviewed_by_name VARCHAR(160) NULL,
+  reviewed_at DATETIME NULL,
+  review_note VARCHAR(1000) NOT NULL DEFAULT '',
+  PRIMARY KEY (id),
+  KEY idx_vehicle_visit_corrections_status (status, created_at),
+  KEY idx_vehicle_visit_corrections_visit (visit_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

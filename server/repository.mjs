@@ -3,6 +3,7 @@ import { query, run, withTransaction } from './db.mjs';
 import { verifyPassword } from './auth.mjs';
 import { ALL_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, ROLE_IDS, effectivePermissions } from './permissions.mjs';
 import { dateKeyInTehran, eligibility, inspectionResult } from './rules.mjs';
+import { generateBarcodeToken } from './vehicle-barcode.mjs';
 
 const LOG_LIMIT = 800;
 const INSPECTION_LIMIT = 20000;
@@ -45,6 +46,8 @@ function bool(value) {
 function mapVehicle(row) {
   return {
     id: row.id,
+    /** شناسه بارکد اختصاصی خودرو؛ پس از ساخت هرگز تغییر نمی‌کند. */
+    barcode: row.barcode_token || '',
     plate: {
       left: row.plate_left,
       letter: row.plate_letter,
@@ -60,6 +63,40 @@ function mapVehicle(row) {
     createdAt: toIso(row.created_at),
     createdBy: row.created_by || '',
     archivedAt: row.archived_at ? toIso(row.archived_at) : null,
+  };
+}
+
+/** متن یکسان پلاک برای گزارش‌ها و برچسب بارکد. */
+export function vehiclePlateText(row) {
+  const text = `${row.plate_left || ''} ${row.plate_letter || ''} ${row.plate_right || ''} — ایران ${row.plate_region || ''}`;
+  return text.replace(/[ \t]+/g, ' ').trim();
+}
+
+/** شناسه بارکد یکتا؛ اگر تصادفاً تکراری شد، دوباره ساخته می‌شود. */
+async function uniqueBarcodeToken() {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const token = generateBarcodeToken();
+    const rows = await query('SELECT id FROM vehicles WHERE barcode_token = ? LIMIT 1', [token]);
+    if (rows.length === 0) return token;
+  }
+  throw new Error('ساخت شناسه بارکد خودرو انجام نشد؛ دوباره تلاش کنید.');
+}
+
+/** اطلاعات لازم برای ساخت تصویر و برچسب بارکد یک خودرو. */
+export async function vehicleBarcodeInfo(id) {
+  const rows = await query(
+    `SELECT id, barcode_token, plate_left, plate_letter, plate_right, plate_region,
+       driver_name, archived_at
+     FROM vehicles WHERE id = ? LIMIT 1`,
+    [String(id || '')],
+  );
+  if (!rows[0]) return null;
+  return {
+    id: rows[0].id,
+    barcode: rows[0].barcode_token || '',
+    plateText: vehiclePlateText(rows[0]),
+    driverName: rows[0].driver_name || '',
+    archived: Boolean(rows[0].archived_at),
   };
 }
 
@@ -275,11 +312,13 @@ export async function createVehicle(payload, actor) {
     throw new Error('خودرویی با این پلاک در سامانه ثبت شده است.');
   }
 
+  const barcode = await uniqueBarcodeToken();
+
   await run(
     `INSERT INTO vehicles
       (id, plate_left, plate_letter, plate_right, plate_region, driver_name, owner_name,
-       camera_asset, gps_asset, active, notes, created_at, created_by)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       camera_asset, gps_asset, active, notes, created_at, created_by, barcode_token)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [
       payload.id,
       plate.left,
@@ -294,13 +333,14 @@ export async function createVehicle(payload, actor) {
       payload.notes || '',
       toSqlDateTime(),
       actor.fullName,
+      barcode,
     ],
   );
 
   await addLog(
     actor,
     'vehicle.create',
-    `ثبت خودرو جدید به نام راننده ${payload.driverName}`,
+    `ثبت خودرو جدید به نام راننده ${payload.driverName} با بارکد اختصاصی ${barcode}`,
     'vehicle',
     payload.id,
   );

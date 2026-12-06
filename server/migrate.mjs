@@ -4,6 +4,7 @@ import { createDatabaseIfMissing, exec, query, run, DB_NAME } from './db.mjs';
 import { hashPassword } from './auth.mjs';
 import { DEFAULT_ROLE_PERMISSIONS } from './permissions.mjs';
 import { passwordIssues } from './security.mjs';
+import { generateBarcodeToken } from './vehicle-barcode.mjs';
 
 /* ─────────────────────────────────────────────────────────────
    ساخت و به‌روزرسانی خودکار ساختار دیتابیس
@@ -28,6 +29,8 @@ const COLUMNS = [
   ['app_settings', 'seo_image_url', "VARCHAR(1000) NOT NULL DEFAULT ''"],
   // بایگانی خودرو و بازرسی: حذف فیزیکی نمی‌شود تا سوابق قبلی حفظ شوند.
   ['vehicles', 'archived_at', 'DATETIME NULL'],
+  // بارکد اختصاصی خودرو (نسخه ۲٫۰): برای خودروهای قبلی هم ساخته می‌شود.
+  ['vehicles', 'barcode_token', 'VARCHAR(48) NULL'],
   ['inspections', 'deleted_at', 'DATETIME NULL'],
   ['inspections', 'deleted_by_id', 'VARCHAR(64) NULL'],
   ['inspections', 'deleted_by_name', 'VARCHAR(160) NULL'],
@@ -66,6 +69,113 @@ async function ensureColumn(table, column, definition) {
   }
 }
 
+/** کلید یکتا را فقط اگر وجود نداشته باشد می‌سازد (MariaDB هم پشتیبانی می‌شود). */
+async function ensureUniqueIndex(table, indexName, columns) {
+  const rows = await query(
+    `SELECT 1 FROM information_schema.statistics
+      WHERE table_schema = ? AND table_name = ? AND index_name = ? LIMIT 1`,
+    [DB_NAME, table, indexName],
+  );
+  if (rows.length > 0) return false;
+  await exec(`ALTER TABLE ${table} ADD UNIQUE KEY ${indexName} (${columns})`);
+  return true;
+}
+
+/**
+ * برای هر خودروی بدون شناسه، یک بارکد یکتا می‌سازد.
+ * خودروهای قبلی هم بارکد می‌گیرند و اطلاعاتشان تغییر نمی‌کند.
+ */
+async function backfillVehicleBarcodes(log) {
+  const pending = await query(
+    "SELECT id FROM vehicles WHERE barcode_token IS NULL OR barcode_token = '' ORDER BY created_at LIMIT 5000",
+  );
+  if (pending.length === 0) return;
+
+  let created = 0;
+  for (const row of pending) {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        await run('UPDATE vehicles SET barcode_token = ? WHERE id = ?', [generateBarcodeToken(), row.id]);
+        created += 1;
+        break;
+      } catch (error) {
+        if (!/duplicate entry/i.test(String(error?.message || ''))) throw error;
+      }
+    }
+  }
+  log(`بارکد اختصاصی برای ${created} خودرو ساخته شد.`);
+}
+
+/** تریگرهای دیتابیس: سوابق تردد برای همیشه قطعی و غیرقابل حذف می‌مانند. */
+async function ensureVehicleVisitTriggers(log) {
+  if (String(process.env.DB_IMMUTABLE_TRIGGERS || '1') === '0') return;
+
+  const triggers = [
+    [
+      'trg_vehicle_gate_visits_no_delete',
+      `CREATE TRIGGER trg_vehicle_gate_visits_no_delete
+         BEFORE DELETE ON vehicle_gate_visits FOR EACH ROW
+         SIGNAL SQLSTATE '45000'
+         SET MESSAGE_TEXT = 'CHAPAR: delete of vehicle gate visits is not allowed'`,
+    ],
+    [
+      'trg_vehicle_gate_visits_locked_update',
+      `CREATE TRIGGER trg_vehicle_gate_visits_locked_update
+         BEFORE UPDATE ON vehicle_gate_visits FOR EACH ROW
+         BEGIN
+           IF OLD.exit_at IS NOT NULL THEN
+             SIGNAL SQLSTATE '45000'
+               SET MESSAGE_TEXT = 'CHAPAR: recorded vehicle gate visit is final';
+           END IF;
+           IF NOT (NEW.id <=> OLD.id)
+             OR NOT (NEW.vehicle_id <=> OLD.vehicle_id)
+             OR NOT (NEW.barcode_token <=> OLD.barcode_token)
+             OR NOT (NEW.plate_text <=> OLD.plate_text)
+             OR NOT (NEW.plate_left <=> OLD.plate_left)
+             OR NOT (NEW.plate_letter <=> OLD.plate_letter)
+             OR NOT (NEW.plate_right <=> OLD.plate_right)
+             OR NOT (NEW.plate_region <=> OLD.plate_region)
+             OR NOT (NEW.driver_name <=> OLD.driver_name)
+             OR NOT (NEW.owner_name <=> OLD.owner_name)
+             OR NOT (NEW.entry_at <=> OLD.entry_at)
+             OR NOT (NEW.entry_by_id <=> OLD.entry_by_id)
+             OR NOT (NEW.entry_by_name <=> OLD.entry_by_name)
+             OR NOT (NEW.source <=> OLD.source)
+             OR NOT (NEW.destination <=> OLD.destination)
+             OR NOT (NEW.notes <=> OLD.notes)
+             OR NOT (NEW.created_at <=> OLD.created_at) THEN
+             SIGNAL SQLSTATE '45000'
+               SET MESSAGE_TEXT = 'CHAPAR: recorded vehicle gate visit is read only';
+           END IF;
+         END`,
+    ],
+    [
+      'trg_vehicle_visit_corrections_locked',
+      `CREATE TRIGGER trg_vehicle_visit_corrections_locked
+         BEFORE UPDATE ON vehicle_visit_correction_requests FOR EACH ROW
+         BEGIN
+           IF NOT (NEW.visit_id <=> OLD.visit_id)
+             OR NOT (NEW.reason <=> OLD.reason)
+             OR NOT (NEW.requested_by_id <=> OLD.requested_by_id)
+             OR NOT (NEW.requested_by_name <=> OLD.requested_by_name)
+             OR NOT (NEW.created_at <=> OLD.created_at) THEN
+             SIGNAL SQLSTATE '45000'
+               SET MESSAGE_TEXT = 'CHAPAR: correction request is read only';
+           END IF;
+         END`,
+    ],
+  ];
+
+  for (const [name, statement] of triggers) {
+    try {
+      await exec(`DROP TRIGGER IF EXISTS ${name}`);
+      await exec(statement);
+    } catch (error) {
+      log(`⚠ تریگر ${name} ساخته نشد (${error?.code || error?.message}); محافظت در برنامه اعمال می‌شود.`);
+    }
+  }
+}
+
 /** ساخت جداول، افزودن ستون‌های تازه، تنظیمات پیش‌فرض و کاربر مدیر. */
 export async function ensureSchema({ log = () => undefined } = {}) {
   log(`بررسی دیتابیس «${DB_NAME}»…`);
@@ -80,6 +190,16 @@ export async function ensureSchema({ log = () => undefined } = {}) {
       log(`ستون ${table}.${column} اضافه شد.`);
     }
   }
+
+  try {
+    if (await ensureUniqueIndex('vehicles', 'uq_vehicles_barcode', 'barcode_token')) {
+      log('کلید یکتای بارکد خودرو ساخته شد.');
+    }
+  } catch (error) {
+    log(`⚠ کلید یکتای بارکد ساخته نشد (${error?.code || error?.message}); یکتایی در برنامه بررسی می‌شود.`);
+  }
+  await backfillVehicleBarcodes(log);
+  await ensureVehicleVisitTriggers(log);
 
   const settings = await query('SELECT id FROM app_settings WHERE id = 1');
   if (settings.length === 0) {

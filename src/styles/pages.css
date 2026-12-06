@@ -1153,3 +1153,296 @@
 
 
 
+
+
+
+/* ─────────────────────────────────────────────────────────────
+   نسخه ۲٫۰ — بارکد اختصاصی خودرو و اسکن حراست
+   طراحی موبایل‌محور: دکمه بزرگ اسکن، پلاک درشت و فاصله‌های لمسی.
+   ───────────────────────────────────────────────────────────── */
+
+.tab-panel {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+/* ── کارت بارکد در پرونده خودرو ─────────────────────────────── */
+
+.vehicle-barcode-card .card__body {
+  display: grid;
+  gap: 10px;
+}
+
+.barcode-code {
+  font-family: Menlo, Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: var(--ink-500);
+  background: var(--bg-deep);
+  border-radius: var(--radius-xs);
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+
+.barcode-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.barcode-image img {
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+  display: block;
+}
+
+.barcode-image--empty {
+  color: var(--ink-500);
+  font-size: 12px;
+  text-align: center;
+  padding: 24px 12px;
+  background: var(--surface-2);
+}
+
+.barcode-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.barcode-meta__plate {
+  font-weight: 700;
+  color: var(--ink-900);
+}
+
+.barcode-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ── اسکن بارکد ─────────────────────────────────────────────── */
+
+.scan-hero .card__head {
+  align-items: flex-start;
+}
+
+.scan-hero__clock {
+  font-size: 11px;
+  color: var(--ink-500);
+  white-space: nowrap;
+}
+
+.scan-launch {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 34px 18px;
+  border: 1.5px dashed var(--blue-200);
+  border-radius: var(--radius);
+  background: linear-gradient(160deg, var(--blue-50), var(--white));
+  color: var(--navy-800);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.scan-launch:hover,
+.scan-launch:active {
+  border-color: var(--blue-400);
+  background: var(--blue-100);
+}
+
+.scan-launch__title {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.scan-launch__hint {
+  font-size: 12px;
+  color: var(--ink-500);
+  text-align: center;
+}
+
+.scan-manual {
+  display: grid;
+  gap: 10px;
+  align-items: end;
+  margin-top: 16px;
+}
+
+@media (min-width: 720px) {
+  .scan-manual {
+    grid-template-columns: 1fr auto;
+  }
+}
+
+.scan-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.scan-panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.scan-video {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: var(--navy-950);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.scan-video video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.scan-frame {
+  position: absolute;
+  inset: 18% 10%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 12px;
+  box-shadow: 0 0 0 9999px rgba(6, 20, 38, 0.28);
+}
+
+.scan-hint {
+  position: absolute;
+  bottom: 10px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 11px;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(6, 20, 38, 0.7);
+}
+
+.scan-result .card__body,
+.scan-success .card__body {
+  display: grid;
+  gap: 12px;
+}
+
+.scan-result__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.scan-result__photo {
+  width: 84px;
+  height: 84px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--bg-deep);
+  flex: 0 0 auto;
+}
+
+.scan-result__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.scan-result__plate {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ink-900);
+  line-height: 1.5;
+}
+
+.scan-direction {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.scan-direction--entry {
+  border-color: var(--ok-line);
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.scan-direction--exit {
+  border-color: var(--info-line);
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.scan-direction strong {
+  display: block;
+  font-size: 15px;
+  color: var(--ink-900);
+}
+
+.scan-entry-info {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.scan-form {
+  margin-top: 4px;
+}
+
+.scan-submit {
+  display: grid;
+  gap: 8px;
+}
+
+.scan-success {
+  text-align: center;
+}
+
+.scan-success__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  margin: 0 auto;
+  background: var(--ok-bg);
+  color: var(--ok);
+  border: 1px solid var(--ok-line);
+}
+
+.scan-success__title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink-900);
+}
+
+.scan-success__plate {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--navy-800);
+}
+
+.scan-success__actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}

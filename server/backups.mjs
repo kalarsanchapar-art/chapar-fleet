@@ -14,6 +14,7 @@ const TABLES = [
   ['security_lines', 'id'], ['security_shifts', 'id'], ['security_gate_events', 'id'],
   ['security_violations', 'id'], ['internal_notifications', 'id'], ['vehicle_photos', 'id'],
   ['security_attachments', 'id'], ['guest_visits', 'id'], ['guest_registration_requests', 'id'],
+  ['vehicle_gate_visits', 'id'], ['vehicle_visit_correction_requests', 'id'],
 ];
 
 async function writeTableSnapshot(table, orderBy, directory) {

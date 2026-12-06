@@ -15,6 +15,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   'security.events.manage',
   'security.lines.manage',
   'security.violations.manage',
+  'security.review',
   'guest.view',
   'guest.entry',
   'guest.exit',
@@ -44,6 +45,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'security.events.manage': 'ثبت ورود و خروج کامیون',
   'security.lines.manage': 'مدیریت خطوط و شیفت‌های حراست',
   'security.violations.manage': 'ثبت و پیگیری تخلفات',
+  'security.review': 'بررسی درخواست اصلاح تردد خودرو',
   'guest.view': 'مشاهده ورود و خروج خودروهای مهمان',
   'guest.entry': 'ثبت ورود مهمان',
   'guest.exit': 'ثبت خروج خودروی مهمان',
@@ -73,7 +75,13 @@ export const PERMISSION_GROUPS: { title: string; permissions: Permission[] }[] =
   },
   {
     title: 'حراست',
-    permissions: ['security.view', 'security.events.manage', 'security.lines.manage', 'security.violations.manage'],
+    permissions: [
+      'security.view',
+      'security.events.manage',
+      'security.lines.manage',
+      'security.violations.manage',
+      'security.review',
+    ],
   },
   {
     title: 'مهمانان',
@@ -148,6 +156,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissions = {
     'security.events.manage',
     'security.lines.manage',
     'security.violations.manage',
+    'security.review',
     'admin.logs',
   ],
   inspector: [
