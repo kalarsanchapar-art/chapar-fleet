@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "test": "node --test",
+    "test": "node --test --test-reporter=spec",
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "server": "node server/index.mjs",
     "server:watch": "node --watch server/index.mjs",
