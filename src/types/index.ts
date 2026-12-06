@@ -453,6 +453,9 @@ export interface GuestVisitPage {
 /** وضعیت حضور خودرو: داخل مجموعه یا خارج آن */
 export type VehicleVisitStatus = 'inside' | 'exited';
 
+/** وضعیت خودرو نسبت به محوطه پیش از ثبت تردد بعدی */
+export type VehiclePresenceState = 'inside' | 'outside';
+
 /** خودرویی که با اسکن بارکد شناسایی شده است */
 export interface SecurityVehicleCard {
   id: string;
@@ -491,7 +494,7 @@ export interface VehicleGateVisit {
 /** نتیجه اسکن بارکد؛ جهت تردد از وضعیت فعلی خودرو تعیین می‌شود */
 export interface VehicleScanResult {
   vehicle: SecurityVehicleCard;
-  state: VehicleVisitStatus;
+  state: VehiclePresenceState;
   openVisit: VehicleGateVisit | null;
   lastVisit: VehicleGateVisit | null;
   /** مبدأها و مقصدهای پرتکرار برای پیشنهاد در فرم */
