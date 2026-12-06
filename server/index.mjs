@@ -1147,29 +1147,6 @@ app.get(
 
 /* ── گزارش و ثبت ورود و خروج خودروهای مهمان (کاربران مجاز) ── */
 
-app.post(
-  '/api/guest/visits',
-  authenticate,
-  requirePermission('guest.entry'),
-  route(async (req, res) => {
-    res.setHeader('Cache-Control', 'private, no-store');
-    try {
-      const visit = await guestRepo.createGuestVisit({
-        fullName: sanitizeText(req.body?.fullName, 160),
-        plate: sanitizeText(req.body?.plate, 32),
-      }, req.actor);
-      res.status(201).json({ visit });
-    } catch (error) {
-      if (error?.code) {
-        console.error('[chapar-guest] ثبت ورود ناموفق بود:', error.code);
-        fail(res, 'ثبت ورود مهمان انجام نشد؛ چند لحظه بعد دوباره تلاش کنید.', 503);
-        return;
-      }
-      throw error;
-    }
-  }),
-);
-
 function guestDateFilter(value) {
   const date = sanitizeText(value, 10);
   if (!date) return '';
@@ -1179,6 +1156,7 @@ function guestDateFilter(value) {
   return date;
 }
 
+/** گزارش ورود و خروج مهمانان؛ فقط برای کاربران دارای مجوز. */
 app.get(
   '/api/guest/visits',
   authenticate,
@@ -1199,6 +1177,30 @@ app.get(
         pageSize: Number.parseInt(String(req.query?.pageSize || '20'), 10),
       }),
     );
+  }),
+);
+
+/** ثبت ورود مهمان توسط کاربر مجاز؛ زمان ورود از ساعت سرور گرفته می‌شود. */
+app.post(
+  '/api/guest/visits',
+  authenticate,
+  requirePermission('guest.entry'),
+  route(async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    try {
+      const visit = await guestRepo.createGuestVisit({
+        fullName: sanitizeText(req.body?.fullName, 160),
+        plate: sanitizeText(req.body?.plate, 32),
+      }, req.actor);
+      res.status(201).json({ visit });
+    } catch (error) {
+      if (error?.code) {
+        console.error('[chapar-guest] ثبت ورود ناموفق بود:', error.code);
+        fail(res, 'ثبت ورود مهمان انجام نشد؛ چند لحظه بعد دوباره تلاش کنید.', 503);
+        return;
+      }
+      throw error;
+    }
   }),
 );
 
